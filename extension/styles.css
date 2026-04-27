@@ -1,0 +1,37 @@
+/* Reddit Accessibility Enhancer Styles */
+
+.reddit-acc-heading {
+  display: block;
+  font-family: 'Courier New', Courier, monospace; /* Retro feel */
+  background-color: #1a1a1a;
+  color: #00ff00; /* Neon green on dark for high contrast */
+  padding: 4px 8px;
+  margin-bottom: 8px;
+  border: 1px solid #333;
+  font-size: 0.9rem;
+  font-weight: bold;
+  border-left: 4px solid #ff4500; /* Reddit orange accent */
+  border-radius: 2px;
+  box-shadow: 2px 2px 0px #000;
+  text-transform: lowercase; /* Retro forum vibe */
+}
+
+/* Depth indicators */
+h2.reddit-acc-heading { border-left-color: #ff4500; font-size: 1.1rem; }
+h3.reddit-acc-heading { border-left-color: #0079d3; margin-left: 10px; }
+h4.reddit-acc-heading { border-left-color: #46d160; margin-left: 20px; }
+h5.reddit-acc-heading { border-left-color: #ffb000; margin-left: 30px; }
+h6.reddit-acc-heading { border-left-color: #7193ff; margin-left: 40px; }
+
+/* Screen reader only utility (if we ever need it) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}

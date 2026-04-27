@@ -72,6 +72,7 @@ const MOCK_THREAD: MockComment[] = [
 ];
 
 const CommentCard = ({ comment, isEnhanced }: CommentCardProps) => {
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const parentAuthor = comment.parentAuthor;
   const depth = comment.depth;
 
@@ -84,7 +85,7 @@ const CommentCard = ({ comment, isEnhanced }: CommentCardProps) => {
         isEnhanced 
           ? 'bg-neutral-900 border-orange-500 shadow-[2px_2px_0px_rgba(0,0,0,1)]' 
           : 'bg-white border-neutral-200'
-      }`}
+      } ${isCollapsed && isEnhanced ? 'opacity-60' : ''}`}
       style={{ marginLeft: `${depth * 24}px` }}
     >
       <AnimatePresence mode="wait">
@@ -95,22 +96,36 @@ const CommentCard = ({ comment, isEnhanced }: CommentCardProps) => {
             exit={{ opacity: 0, x: -10 }}
             className="flex items-center gap-2 mb-2 font-mono text-xs uppercase tracking-wider text-green-400 bg-black/40 px-2 py-1 rounded"
           >
+            <button 
+              onClick={() => setIsCollapsed(!isCollapsed)}
+              aria-expanded={!isCollapsed}
+              className="bg-neutral-800 hover:bg-neutral-700 text-orange-500 px-1.5 py-0.5 rounded border border-neutral-700 flex items-center justify-center font-bold mr-1 min-w-[24px]"
+            >
+              {isCollapsed ? '+' : '-'}
+            </button>
             {depth === 0 ? <Heading2 size={12} /> : depth === 1 ? <Heading3 size={12} /> : <Heading4 size={12} />}
             <span>Level {depth}: {comment.author} {parentAuthor ? `replied to ${parentAuthor}` : 'started a thread'}</span>
+            {isCollapsed && (
+              <span className="text-[10px] text-neutral-500 ml-2 italic">
+                (Content hidden)
+              </span>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="flex items-center gap-2 mb-1">
-        <span className={`font-bold text-sm ${isEnhanced ? 'text-orange-400' : 'text-neutral-900'}`}>
-          u/{comment.author}
-        </span>
-        <span className="text-xs text-neutral-500">2h ago</span>
-      </div>
-      
-      <p className={`text-sm ${isEnhanced ? 'text-neutral-300 leading-relaxed' : 'text-neutral-700'}`}>
-        {comment.content}
-      </p>
+      <motion.div animate={{ height: isCollapsed && isEnhanced ? 0 : 'auto', opacity: isCollapsed && isEnhanced ? 0 : 1 }} className="overflow-hidden">
+        <div className="flex items-center gap-2 mb-1">
+          <span className={`font-bold text-sm ${isEnhanced ? 'text-orange-400' : 'text-neutral-900'}`}>
+            u/{comment.author}
+          </span>
+          <span className="text-xs text-neutral-500">2h ago</span>
+        </div>
+        
+        <p className={`text-sm ${isEnhanced ? 'text-neutral-300 leading-relaxed' : 'text-neutral-700'}`}>
+          {comment.content}
+        </p>
+      </motion.div>
     </motion.div>
   );
 };
@@ -274,17 +289,25 @@ export default function App() {
                 <pre className="text-[10px] sm:text-xs text-neutral-400 font-mono overflow-x-auto max-h-[300px]">
 {`/**
  * Reddit Accessibility Enhancer
- * Semantic Heading Injection Logic
+ * Semantic Heading Injection + Collapse Logic
  */
 function processComment(commentEl) {
   const author = getAuthor(commentEl);
   const depth = getDepth(commentEl);
-  const parent = getParent(commentEl);
-
-  const h = document.createElement(\`h\${depth + 2}\`);
-  h.textContent = \`\${author} replying to \${parent}\`;
-  h.className = 'reddit-acc-heading';
   
+  const h = document.createElement('h' + (depth + 2));
+  h.className = 'reddit-acc-heading';
+
+  const toggle = document.createElement('button');
+  toggle.textContent = '[-]';
+  toggle.onclick = () => {
+    const collapsed = commentEl.classList.toggle('reddit-acc-collapsed');
+    toggle.textContent = collapsed ? '[+]' : '[-]';
+    announce(collapsed ? 'Collapsed' : 'Expanded');
+  };
+
+  h.append(toggle);
+  h.append(\`\${author}\`);
   commentEl.prepend(h);
 }`}
                 </pre>
@@ -314,22 +337,28 @@ function processComment(commentEl) {
               </div>
               <pre className="text-[10px] sm:text-xs text-neutral-400 font-mono overflow-x-auto">
 {`.reddit-acc-heading {
-  display: block;
-  font-family: 'Courier New', monospace;
+  display: flex;
+  align-items: center;
   background: #1a1a1a;
   color: #00ff00;
-  padding: 4px 8px;
   border-left: 4px solid #ff4500;
-  font-size: 0.9rem;
 }
 
-h3.reddit-acc-heading { 
-  margin-left: 20px; 
+.reddit-acc-collapsed > *:not(.reddit-acc-heading) {
+  display: none !important;
 }
 
-/* Screen reader friendly */
-.reddit-acc-heading:focus {
-  outline: 2px solid #fff;
+.reddit-acc-collapsed::after {
+  content: " (Thread hidden)";
+  color: #ffb000;
+  font-size: 0.7rem;
+}
+
+.reddit-acc-toggle {
+  background: #333;
+  color: #ff4500;
+  cursor: pointer;
+  margin-right: 8px;
 }`}
               </pre>
             </div>

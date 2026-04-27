@@ -14,6 +14,40 @@
   border-radius: 2px;
   box-shadow: 2px 2px 0px #000;
   text-transform: lowercase; /* Retro forum vibe */
+  display: flex;
+  align-items: center;
+}
+
+.reddit-acc-toggle {
+  background: #333;
+  border: 1px solid #444;
+  color: #ff4500;
+  font-family: inherit;
+  font-weight: bold;
+  cursor: pointer;
+  margin-right: 12px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 0.8rem;
+}
+
+.reddit-acc-toggle:hover {
+  background: #444;
+  color: #fff;
+}
+
+/* Collapsed state logic */
+.reddit-acc-collapsed > *:not(.reddit-acc-heading) {
+  display: none !important;
+}
+
+.reddit-acc-collapsed::after {
+  content: " (Comment and replies hidden. Scale: +)";
+  display: inline-block;
+  font-size: 0.7rem;
+  color: #ffb000;
+  margin-left: 8px;
+  font-family: 'Courier New', Courier, monospace;
 }
 
 /* Depth indicators */

@@ -8,6 +8,15 @@
 
   const processedComments = new Set();
 
+  function createLiveLog() {
+    const log = document.createElement('div');
+    log.id = 'reddit-acc-live-log';
+    log.setAttribute('aria-live', 'polite');
+    log.className = 'sr-only';
+    document.body.appendChild(log);
+    return log;
+  }
+
   function getCommentAuthor(commentEl) {
     // Shreddit (Newest Reddit)
     const shredditAuthor = commentEl.getAttribute('author');
@@ -83,6 +92,36 @@
 
     heading.textContent = label;
     heading.className = 'reddit-acc-heading';
+    
+    // Create toggle button
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'reddit-acc-toggle';
+    toggleBtn.textContent = '[-]';
+    toggleBtn.setAttribute('aria-expanded', 'true');
+    toggleBtn.setAttribute('aria-label', `Collapse ${author}'s thread`);
+    
+    toggleBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+      const newState = !isExpanded;
+      
+      toggleBtn.setAttribute('aria-expanded', newState.toString());
+      toggleBtn.textContent = newState ? '[-]' : '[+]';
+      
+      if (newState) {
+        commentEl.classList.remove('reddit-acc-collapsed');
+      } else {
+        commentEl.classList.add('reddit-acc-collapsed');
+      }
+      
+      // Announce to screen reader
+      const liveLog = document.getElementById('reddit-acc-live-log') || createLiveLog();
+      const replyCount = commentEl.querySelectorAll('shreddit-comment, div[data-testid="comment"]').length;
+      liveLog.textContent = `${newState ? 'Expanded' : 'Collapsed'} ${author}'s comment. ${!newState ? replyCount + ' hidden replies.' : ''}`;
+    };
+
+    heading.prepend(toggleBtn);
     
     // Add ARIA labels to ensure screen readers treat it correctly
     heading.setAttribute('aria-label', `Comment level ${depth}: ${label}`);

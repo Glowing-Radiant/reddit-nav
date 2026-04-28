@@ -1,20 +1,35 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# Reddit Accessibility Enhancer
 
-# Run and deploy your AI Studio app
+A lightweight browser extension that improves Reddit comment navigation for screen reader users.
 
-This contains everything you need to run your app locally.
+The extension adds heading labels to Reddit comments based on their nesting level, includes author and reply context, and provides a collapse/expand button for each processed comment thread.
 
-View your app in AI Studio: https://ai.studio/apps/91916fe1-994c-4070-a057-28ece2e3447f
+## Files
 
-## Run Locally
+- `extension/manifest.json` - Manifest V3 extension configuration.
+- `extension/content.js` - Content script that scans Reddit comment pages and adds accessible headings.
+- `extension/styles.css` - Styles for generated headings, controls, collapsed comments, and screen-reader-only announcements.
 
-**Prerequisites:**  Node.js
+## Install Locally
 
+1. Open your Chromium-based browser's extensions page:
+   - Chrome: `chrome://extensions`
+   - Edge: `edge://extensions`
+   - Brave: `brave://extensions`
+2. Enable developer mode.
+3. Choose **Load unpacked**.
+4. Select the `extension` folder from this repository.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Use
+
+Open a Reddit comment thread on one of these hosts:
+
+- `https://www.reddit.com/r/*/comments/*`
+- `https://reddit.com/r/*/comments/*`
+- `https://new.reddit.com/r/*/comments/*`
+
+The extension runs automatically on matching pages. It inserts comment headings, announces expand/collapse state changes through an ARIA live region, and hides comment contents when a thread is collapsed.
+
+## Development
+
+No build step is required. Edit files inside `extension`, then reload the unpacked extension from the browser extensions page.

@@ -1,6 +1,0 @@
-{
-  "name": "Reddit Accessibility Enhancer",
-  "description": "A browser extension that makes Reddit threads more accessible and intuitive by converting comment hierarchies into structured headings with clear attribution.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
-}

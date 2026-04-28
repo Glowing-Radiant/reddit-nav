@@ -2,7 +2,7 @@
 
 A lightweight browser extension that improves Reddit comment navigation for screen reader users.
 
-The extension adds heading labels to Reddit comments based on their nesting level, includes author and reply context, and provides a collapse/expand button for each processed comment thread.
+The extension adds heading labels to Reddit comments based on their nesting level, includes author and reply context, and provides a collapse/expand button for each processed comment thread. Threads are expanded by default and can be collapsed when needed.
 
 ## Files
 
@@ -22,13 +22,14 @@ The extension adds heading labels to Reddit comments based on their nesting leve
 
 ## Use
 
-Open a Reddit comment thread on one of these hosts:
+Open Reddit on one of these hosts:
 
-- `https://www.reddit.com/r/*/comments/*`
-- `https://reddit.com/r/*/comments/*`
-- `https://new.reddit.com/r/*/comments/*`
+- `https://www.reddit.com/*`
+- `https://reddit.com/*`
+- `https://new.reddit.com/*`
+- `https://old.reddit.com/*`
 
-The extension runs automatically on matching pages. It inserts comment headings, announces expand/collapse state changes through an ARIA live region, and hides comment contents when a thread is collapsed.
+The extension runs automatically on matching Reddit pages and activates when comments are present. It also handles Reddit's in-page navigation, so opening a thread with keyboard navigation or a normal click does not require a manual refresh. It inserts comment headings, keeps threads expanded by default, announces expand/collapse state changes through an ARIA live region, and hides comment contents when a thread is collapsed.
 
 ## Development
 

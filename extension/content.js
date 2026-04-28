@@ -7,6 +7,8 @@
   console.log("Reddit Accessibility Enhancer active.");
 
   const processedComments = new Set();
+  let currentUrl = location.href;
+  let scanTimer = null;
 
   function createLiveLog() {
     const log = document.createElement('div');
@@ -69,9 +71,16 @@
     return null;
   }
 
+  function expandCommentByDefault(commentEl) {
+    commentEl.classList.remove('reddit-acc-collapsed');
+    commentEl.removeAttribute('collapsed');
+    commentEl.setAttribute('aria-expanded', 'true');
+  }
+
   function processComment(commentEl) {
     if (processedComments.has(commentEl)) return;
     processedComments.add(commentEl);
+    expandCommentByDefault(commentEl);
 
     const author = getCommentAuthor(commentEl);
     const depth = getCommentDepth(commentEl);
@@ -148,15 +157,47 @@
     oldRedditComments.forEach(processComment);
   }
 
+  function scheduleScan() {
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+    }
+
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      scanForComments();
+    }, 250);
+  }
+
+  function handleRouteChange() {
+    if (location.href === currentUrl) return;
+    currentUrl = location.href;
+    scheduleScan();
+  }
+
+  function patchHistoryMethod(methodName) {
+    const originalMethod = history[methodName];
+
+    history[methodName] = function patchedHistoryMethod(...args) {
+      const result = originalMethod.apply(this, args);
+      handleRouteChange();
+      return result;
+    };
+  }
+
   // Use MutationObserver for dynamic content
   const observer = new MutationObserver((mutations) => {
-    scanForComments();
+    handleRouteChange();
+    scheduleScan();
   });
 
   observer.observe(document.body, {
     childList: true,
     subtree: true
   });
+
+  patchHistoryMethod('pushState');
+  patchHistoryMethod('replaceState');
+  window.addEventListener('popstate', handleRouteChange);
 
   // Initial scan
   scanForComments();

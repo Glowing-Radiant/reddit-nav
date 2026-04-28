@@ -3,15 +3,13 @@
   "name": "Reddit Accessibility Enhancer",
   "version": "1.0",
   "description": "Makes Reddit comments more accessible by converting hierarchy to headings.",
-  "permissions": [
-    "activeTab"
-  ],
   "content_scripts": [
     {
       "matches": [
-        "https://www.reddit.com/r/*/comments/*",
-        "https://reddit.com/r/*/comments/*",
-        "https://new.reddit.com/r/*/comments/*"
+        "https://www.reddit.com/*",
+        "https://reddit.com/*",
+        "https://new.reddit.com/*",
+        "https://old.reddit.com/*"
       ],
       "js": ["content.js"],
       "css": ["styles.css"]

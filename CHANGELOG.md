@@ -27,6 +27,28 @@ tag of the same name.
   timestamp for layouts that wrap byline and body together. Both stop before
   anything that contains the comment text or its action buttons.
 
+- **The byline was only partly hidden.** Reported as audible but not
+  interactive: `tabindex="-1"` had applied while `aria-hidden` had not, which
+  meant a smaller element than the byline was being hidden. Three causes, all
+  addressed - the body was not being located, so detection fell back to a
+  narrow strategy that caught only the timestamp wrapper; `aria-hidden` was set
+  once and did not survive Reddit re-rendering; and the byline can be wrapped in
+  Reddit's own collapse button, which has to be hidden as a whole.
+- The comment body is now also matched by its `-comment-rtjson-content` id, and
+  failing every selector, by shape: of a comment's own branches, the body is the
+  one carrying the most text. Guessing wrong there hides less than intended,
+  never the comment.
+- `aria-hidden` is re-asserted on every scan and watched by its own observer, so
+  a re-render cannot leave the byline readable.
+
+### Added
+
+- `Alt+Shift+D` on a comment page copies the structure of the first comment to
+  the clipboard: tag names, attributes, and text lengths, never comment text,
+  and nothing leaves the machine. Reddit's markup cannot be inspected without a
+  logged-in session, so this turns a mismatch into one paste rather than a
+  guess.
+
 ### Changed
 
 - The toggle reads as `alice's thread` rather than repeating the heading text.

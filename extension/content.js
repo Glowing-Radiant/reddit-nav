@@ -38,8 +38,15 @@
 
   const CONTROLS_CLASS = 'reddit-acc-controls';
 
-  // Where the comment text itself lives, per layout.
-  const BODY_SELECTORS = '[slot="comment"], .usertext-body';
+  // Where the comment text itself lives, per layout. New Reddit gives the body
+  // an id ending in -comment-rtjson-content, which has outlived several rounds
+  // of slot renaming, so it is worth matching on its own.
+  const BODY_SELECTORS = [
+    '[slot="comment"]',
+    '[id*="-comment-rtjson-content"]',
+    '[data-testid="comment-content"]',
+    '.usertext-body'
+  ].join(', ');
 
   // Things that must never be hidden, used to stop the byline search from
   // growing past the byline and swallowing the comment or its action buttons.
@@ -269,16 +276,48 @@
     return !el.matches(PROTECTED_SELECTORS) && !el.querySelector(PROTECTED_SELECTORS);
   }
 
-  // Returns the comment's own top-level branch that contains the comment text.
-  function findBodyBranch(commentEl) {
-    const body = queryOwn(commentEl, BODY_SELECTORS);
-    if (!body) return null;
+  // Text belonging to this comment, ignoring anything inside a nested reply.
+  function ownTextLength(el) {
+    let total = 0;
+    const walk = (node) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) total += child.textContent.trim().length;
+        else if (child.nodeType === Node.ELEMENT_NODE && !isActualComment(child)) walk(child);
+      }
+    };
+    walk(el);
+    return total;
+  }
 
-    let branch = body;
+  function topLevelBranch(commentEl, el) {
+    let branch = el;
     while (branch.parentElement && branch.parentElement !== commentEl) {
       branch = branch.parentElement;
     }
     return branch.parentElement === commentEl ? branch : null;
+  }
+
+  // Returns the comment's own top-level branch that contains the comment text.
+  function findBodyBranch(commentEl) {
+    const known = queryOwn(commentEl, BODY_SELECTORS);
+    if (known) return topLevelBranch(commentEl, known);
+
+    // No selector matched, so fall back to shape: of the comment's own
+    // branches, the body is the one carrying the most text. Guessing wrong here
+    // only means hiding less than intended, never hiding the comment, because
+    // whatever is chosen is itself never hidden.
+    let best = null;
+    let bestLength = 0;
+    for (const child of commentEl.children) {
+      if (isInjectedNode(child) || isActualComment(child)) continue;
+
+      const length = ownTextLength(child);
+      if (length > bestLength) {
+        bestLength = length;
+        best = child;
+      }
+    }
+    return bestLength >= 20 ? best : null;
   }
 
   // Everything the comment renders before its body is byline furniture: avatar,
@@ -327,22 +366,45 @@
     return rows.length > 0 ? rows : rowAroundTimestamp(commentEl);
   }
 
+  // Reddit re-renders comments and manages aria-hidden on parts of them itself,
+  // so a value set once does not stay set. Put it back the moment it changes.
+  const metaGuard = new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      const row = mutation.target;
+      if (row.dataset.redditAccSuppressed === 'true' && row.getAttribute('aria-hidden') !== 'true') {
+        row.setAttribute('aria-hidden', 'true');
+      }
+    }
+  });
+
   function suppressMetaRows(commentEl) {
     for (const row of findMetaRows(commentEl)) {
-      if (row.dataset.redditAccSuppressed === 'true') continue;
-      row.dataset.redditAccSuppressed = 'true';
-      row.setAttribute('aria-hidden', 'true');
+      if (row.dataset.redditAccSuppressed !== 'true') {
+        row.dataset.redditAccSuppressed = 'true';
+        metaGuard.observe(row, { attributes: true, attributeFilter: ['aria-hidden'] });
+      }
+
+      // Re-asserted rather than set once, so a re-render cannot leave the row
+      // readable. This is what made the byline audible but not interactive: the
+      // tabindex below survived while aria-hidden did not.
+      if (row.getAttribute('aria-hidden') !== 'true') {
+        row.setAttribute('aria-hidden', 'true');
+      }
 
       // A focusable element inside aria-hidden content is still reachable by Tab
       // but announces nothing, so take these out of the tab order as well.
       for (const el of row.querySelectorAll(FOCUSABLE_SELECTORS)) {
-        el.dataset.redditAccTabindex = el.getAttribute('tabindex') ?? '';
-        el.setAttribute('tabindex', '-1');
+        if (el.dataset.redditAccTabindex === undefined) {
+          el.dataset.redditAccTabindex = el.getAttribute('tabindex') ?? '';
+        }
+        if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1');
       }
     }
   }
 
   function restoreMetaRows() {
+    metaGuard.disconnect();
+
     document.querySelectorAll('[data-reddit-acc-suppressed]').forEach((row) => {
       row.removeAttribute('aria-hidden');
       delete row.dataset.redditAccSuppressed;
@@ -527,6 +589,68 @@
     };
   }
 
+  // Diagnostic: Alt+Shift+D copies the structure of the first comment on the
+  // page to the clipboard. Reddit's markup cannot be inspected from outside a
+  // logged-in session, so this exists to make one paste enough to fix a
+  // mismatch. It reports element shape only - tag names, attributes, and how
+  // much text a node holds - never the text of anyone's comment. Nothing is
+  // sent anywhere. Remove before release if it is no longer needed.
+  const DIAGNOSTIC_ATTRIBUTES = [
+    'slot', 'role', 'aria-hidden', 'aria-expanded', 'aria-label',
+    'tabindex', 'depth', 'author', 'data-testid', 'data-reddit-acc-suppressed'
+  ];
+
+  function describeElement(el, depth, lines) {
+    const parts = [el.tagName.toLowerCase()];
+    if (el.id) parts.push(`#${el.id}`);
+
+    const className = typeof el.className === 'string' ? el.className.trim() : '';
+    if (className) parts.push(`.${className.split(/\s+/).join('.')}`);
+
+    for (const name of DIAGNOSTIC_ATTRIBUTES) {
+      const value = el.getAttribute(name);
+      if (value !== null) parts.push(`${name}="${value}"`);
+    }
+
+    const ownText = Array.from(el.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .reduce((total, n) => total + n.textContent.trim().length, 0);
+
+    lines.push(`${'  '.repeat(depth)}${parts.join(' ')}${ownText ? ` [text:${ownText}]` : ''}`);
+
+    if (depth < 7) {
+      for (const child of el.children) describeElement(child, depth + 1, lines);
+    }
+    return lines;
+  }
+
+  function copyDiagnostic() {
+    const comment = Array.from(document.querySelectorAll(COMMENT_SELECTORS)).find(isActualComment);
+    if (!comment) {
+      announce('No comment found to describe.');
+      return;
+    }
+
+    const body = findBodyBranch(comment);
+    const rows = findMetaRows(comment);
+    const report = [
+      `url: ${location.pathname}`,
+      `comment tag: ${comment.tagName.toLowerCase()}`,
+      `body branch: ${body ? body.tagName.toLowerCase() + ' ' + (body.getAttribute('slot') || body.className || '(no slot/class)') : 'NOT FOUND'}`,
+      `rows hidden: ${rows.length}`,
+      '',
+      ...describeElement(comment, 0, [])
+    ].join('\n');
+
+    navigator.clipboard.writeText(report).then(
+      () => announce('Comment structure copied to clipboard.'),
+      () => {
+        console.log('[Reddit Accessibility Enhancer] structure:\n' + report);
+        announce('Clipboard blocked. Structure written to the console instead.');
+      }
+    );
+  }
+
   function isInjectedNode(node) {
     return node instanceof Element && (
       node.classList.contains(HEADING_CLASS) ||
@@ -552,6 +676,15 @@
   patchHistoryMethod('pushState');
   patchHistoryMethod('replaceState');
   window.addEventListener('popstate', handleRouteChange);
+
+  document.addEventListener('keydown', (event) => {
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (event.key.toLowerCase() !== 'd') return;
+    if (!isCommentPage()) return;
+
+    event.preventDefault();
+    copyDiagnostic();
+  });
 
   observer.observe(document.body, { childList: true, subtree: true });
   scanForComments();

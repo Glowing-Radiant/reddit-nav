@@ -1,47 +1,61 @@
 /* Reddit Accessibility Enhancer Styles */
 
 /*
- * The heading carries the bar; the toggle and the profile link sit inside it as
- * one flex row. Keeping both on a single visual line is what keeps the comment
- * to a single stop when arrowing through the page.
+ * A comment is introduced by two blocks: a controls row, then the heading. The
+ * controls come first in the DOM so that heading navigation skips them and
+ * up-arrow from the heading lands on the toggle. Visually they read as one
+ * unit, the controls sitting as a narrow strip above the heading bar.
  */
-.reddit-acc-heading {
+.reddit-acc-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 12px;
   box-sizing: border-box;
-  margin: 8px 0;
-  padding: 4px 8px;
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid #ff4500; /* Reddit orange accent */
-  border-radius: 2px;
-  box-shadow: 2px 2px 0 #000;
+  margin: 8px 0 0;
+  padding: 2px 8px;
   font-family: 'Courier New', Courier, monospace; /* Retro forum feel */
-  font-size: 0.9rem;
+  font-size: 0.75rem;
   font-weight: bold;
   line-height: 1.4;
 }
 
-.reddit-acc-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  background: none;
+.reddit-acc-heading {
+  box-sizing: border-box;
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  background-color: #1a1a1a;
   color: #00ff00; /* 12.7:1 on #1a1a1a */
+  border: 1px solid #333;
+  border-left: 4px solid #ff4500; /* Reddit orange accent */
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #000;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.9rem;
+  font-weight: bold;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.reddit-acc-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 1px 6px;
+  background-color: #1a1a1a;
+  color: #00ff00;
   font-family: inherit;
   font-size: inherit;
   font-weight: inherit;
   text-align: left;
-  border: 0;
+  border: 1px solid #333;
+  border-radius: 2px;
   cursor: pointer;
 }
 
 .reddit-acc-toggle:hover {
+  background-color: #262626;
   color: #7cff7c;
 }
 
@@ -101,10 +115,12 @@
 /* Depth indicators. Heading level already conveys depth to screen readers, so
    these are purely visual. */
 h2.reddit-acc-heading { font-size: 1rem; }
-h3.reddit-acc-heading { margin-left: 10px; }
-h4.reddit-acc-heading { margin-left: 20px; }
-h5.reddit-acc-heading { margin-left: 30px; }
-h6.reddit-acc-heading { margin-left: 40px; }
+
+/* The controls row carries the same level, so both indent together. */
+h3.reddit-acc-heading, .reddit-acc-controls[data-level="3"] { margin-left: 10px; }
+h4.reddit-acc-heading, .reddit-acc-controls[data-level="4"] { margin-left: 20px; }
+h5.reddit-acc-heading, .reddit-acc-controls[data-level="5"] { margin-left: 30px; }
+h6.reddit-acc-heading, .reddit-acc-controls[data-level="6"] { margin-left: 40px; }
 
 h3.reddit-acc-heading { border-left-color: #0079d3; }
 h4.reddit-acc-heading { border-left-color: #46d160; }

@@ -8,26 +8,32 @@ tag of the same name.
 
 ### Fixed
 
-- **Reddit's byline no longer sits between the heading and the comment body.**
-  On new Reddit the `commentMeta` and `commentAvatar` rows cost several arrow
-  presses to get past before reaching the comment text. Those rows are now taken
-  out of the accessibility tree, and their focusable content out of the tab
-  order, so the heading is followed directly by the comment body. They remain
-  visible on screen.
-- The comment timestamp is carried up into the heading label, so it reads as
-  `alice replying to bob, 3 hr. ago`.
-- The author's profile link is carried into the heading, on the same visual line
-  as the toggle, so hiding the byline does not make the commenter unreachable.
-  It reads as `profile`, with an accessible name of `alice's profile`.
+- **A comment now costs one arrow press from its heading to its text.** Two
+  things were in the way. The toggle and the profile link each became their own
+  line in browse mode, because flex children are laid out as blocks; and
+  Reddit's byline was never actually hidden, because the `slot="commentMeta"`
+  names it was matched by are not what Reddit renders.
+- **The toggle and the profile link moved out of the heading**, into a controls
+  row placed immediately before it. Heading navigation skips that row entirely,
+  so `H` lands on the heading, one press of down-arrow reaches the comment, and
+  one press of up-arrow reaches the toggle. Collapsing a thread is a deliberate
+  act and no longer sits in the path between a heading and the text it labels.
+- **The heading now holds text and nothing else** - no focusable children, so
+  nothing can split it across lines again.
+- **Reddit's byline is found by position rather than by name.** Everything the
+  comment renders before its body is byline furniture, so that is what gets
+  hidden. This survives Reddit renaming its slots and classes, which is exactly
+  what broke the previous attempt. A second strategy grows outwards from the
+  timestamp for layouts that wrap byline and body together. Both stop before
+  anything that contains the comment text or its action buttons.
 
-### Notes
+### Changed
 
-- Old Reddit is deliberately untouched: there the author link's top-level
-  ancestor is `div.entry`, which wraps the comment body too, so hiding it would
-  hide the comment. Its byline stays readable and the timestamp is not
-  duplicated into the heading.
-- The heading now holds two focusable elements, the toggle and the profile link.
-  They are laid out on one line so browse mode treats them as one stop.
+- The toggle reads as `alice's thread` rather than repeating the heading text.
+- Byline suppression applies to new Reddit only. The detection is safe on old
+  Reddit - it isolates `p.tagline` rather than `div.entry` - but that tagline
+  also carries the comment score, which has nowhere else to go. Old Reddit keeps
+  its readable byline, and gains no duplicate timestamp or profile link.
 
 ## 1.2.0
 

@@ -7,9 +7,14 @@
  *
  * Accessibility contract:
  * - Each comment is preceded by a heading whose level reflects nesting depth.
- * - The heading contains exactly one focusable element: the disclosure button.
- *   This keeps a comment to a single stop in browse mode (NVDA/JAWS arrow keys)
- *   instead of splitting the heading, its label, and the button across lines.
+ * - The heading holds text and nothing else. Focusable elements inside it each
+ *   became their own line in browse mode, so the controls live in a row placed
+ *   immediately before the heading instead. Jumping by heading skips that row,
+ *   which leaves one arrow press from a heading to the comment it labels, and
+ *   one press of up-arrow from the heading back to the toggle.
+ * - Reddit's own byline is removed from the accessibility tree, since it sits
+ *   between the heading and the body. Its author, timestamp, and profile link
+ *   are reproduced above, so nothing is lost.
  * - The button carries aria-expanded, so state is announced natively. The live
  *   region only adds information the screen reader does not already give.
  */
@@ -31,14 +36,18 @@
     'div.comment[data-fullname^="t1_"]'
   ].join(', ');
 
-  // Reddit's own byline sits between the heading and the comment body and costs
-  // several arrow presses to get past. Its author and timestamp are hoisted into
-  // the heading, so the row itself is redundant and is taken out of the
-  // accessibility tree. Only rows whose structure is known are touched; on any
-  // other layout nothing is hidden and the byline is left as it is.
-  const META_SELECTORS = [
-    '[slot="commentMeta"]',
-    '[slot="commentAvatar"]'
+  const CONTROLS_CLASS = 'reddit-acc-controls';
+
+  // Where the comment text itself lives, per layout.
+  const BODY_SELECTORS = '[slot="comment"], .usertext-body';
+
+  // Things that must never be hidden, used to stop the byline search from
+  // growing past the byline and swallowing the comment or its action buttons.
+  const PROTECTED_SELECTORS = [
+    BODY_SELECTORS,
+    '[slot="actionRow"]',
+    '.md',
+    '.flat-list.buttons'
   ].join(', ');
 
   const FOCUSABLE_SELECTORS = 'a[href], button, input, select, textarea, [tabindex]';
@@ -256,38 +265,66 @@
     return timestamp ? `${who}, ${timestamp}` : who;
   }
 
-  // Anything that could be the comment body. A candidate byline containing one
-  // of these is not a byline, and hiding it would hide the comment itself.
-  const BODY_SELECTORS = '[slot="comment"], .usertext-body, .md, [data-testid="comment-top-meta"] ~ *';
+  function isSafeToHide(el) {
+    return !el.matches(PROTECTED_SELECTORS) && !el.querySelector(PROTECTED_SELECTORS);
+  }
 
-  function findMetaRowFallback(commentEl) {
-    // Only for new Reddit, and only as a safety net in case Reddit renames its
-    // slots. Old Reddit is deliberately excluded: there the author link's
-    // top-level ancestor is div.entry, which wraps the comment body too, so this
-    // heuristic would hide the whole comment.
-    if (commentEl.tagName !== 'SHREDDIT-COMMENT') return null;
+  // Returns the comment's own top-level branch that contains the comment text.
+  function findBodyBranch(commentEl) {
+    const body = queryOwn(commentEl, BODY_SELECTORS);
+    if (!body) return null;
 
-    const link = queryOwn(commentEl, 'a[href*="/user/"]');
-    if (!link) return null;
+    let branch = body;
+    while (branch.parentElement && branch.parentElement !== commentEl) {
+      branch = branch.parentElement;
+    }
+    return branch.parentElement === commentEl ? branch : null;
+  }
 
-    let node = link;
-    while (node.parentElement && node.parentElement !== commentEl) node = node.parentElement;
-    if (node.parentElement !== commentEl) return null;
+  // Everything the comment renders before its body is byline furniture: avatar,
+  // author, flair, timestamp. Selecting by position rather than by Reddit's
+  // class or slot names means this keeps working when those names change, which
+  // is exactly what went wrong before.
+  function rowsBeforeBody(commentEl) {
+    const branch = findBodyBranch(commentEl);
+    if (!branch) return [];
 
-    // A byline carries a timestamp, holds no comment body, and is short.
-    if (!node.querySelector('time[datetime]')) return null;
-    if (node.matches(BODY_SELECTORS) || node.querySelector(BODY_SELECTORS)) return null;
-    if (node.textContent.trim().length > 200) return null;
+    const rows = [];
+    for (let el = branch.previousElementSibling; el; el = el.previousElementSibling) {
+      if (el.classList.contains(HEADING_CLASS) || el.classList.contains(CONTROLS_CLASS)) continue;
+      if (!isSafeToHide(el)) return [];
+      rows.push(el);
+    }
+    return rows;
+  }
 
-    return node;
+  // Fallback for layouts that wrap the byline and the body in one container, so
+  // there is nothing before the body to select. Grow outwards from the
+  // timestamp for as long as the container stays byline-sized.
+  function rowAroundTimestamp(commentEl) {
+    const timeEl = queryOwn(commentEl, 'time[datetime]');
+    if (!timeEl) return [];
+
+    let best = null;
+    let node = timeEl.parentElement;
+    while (node && node !== commentEl) {
+      if (!isSafeToHide(node)) break;
+      if (node.textContent.trim().length > 200) break;
+      best = node;
+      node = node.parentElement;
+    }
+    return best ? [best] : [];
   }
 
   function findMetaRows(commentEl) {
-    const rows = queryAllOwn(commentEl, META_SELECTORS);
-    if (rows.length > 0) return rows;
+    // New Reddit only. The detection below is safe on old Reddit - it correctly
+    // isolates p.tagline rather than div.entry - but that tagline also carries
+    // the comment score, which has nowhere else to go, and old Reddit's byline
+    // is a single line to begin with. Left readable there instead.
+    if (commentEl.tagName !== 'SHREDDIT-COMMENT') return [];
 
-    const fallback = findMetaRowFallback(commentEl);
-    return fallback ? [fallback] : [];
+    const rows = rowsBeforeBody(commentEl);
+    return rows.length > 0 ? rows : rowAroundTimestamp(commentEl);
   }
 
   function suppressMetaRows(commentEl) {
@@ -374,6 +411,22 @@
     const heading = document.createElement('h' + headingLevel);
     heading.className = HEADING_CLASS;
 
+    const author = getCommentAuthor(commentEl);
+    const bylineHidden = findMetaRows(commentEl).length > 0;
+
+    // The heading holds text and nothing else. Anything focusable inside it
+    // became its own line in browse mode, which is what made a comment cost
+    // three arrow presses instead of one.
+    heading.textContent = buildLabel(commentEl, author, bylineHidden);
+
+    // Controls sit immediately before the heading, so jumping by heading skips
+    // them entirely and one press of up-arrow from the heading reaches the
+    // toggle. Collapsing is a deliberate act; it does not belong in the path
+    // between a heading and the text it labels.
+    const controls = document.createElement('div');
+    controls.className = CONTROLS_CLASS;
+    controls.dataset.level = String(headingLevel);
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'reddit-acc-toggle';
@@ -385,20 +438,13 @@
     marker.setAttribute('aria-hidden', 'true');
     marker.textContent = '[-]';
 
-    const author = getCommentAuthor(commentEl);
-    const bylineHidden = findMetaRows(commentEl).length > 0;
+    const buttonLabel = document.createElement('span');
+    buttonLabel.className = 'reddit-acc-name';
+    buttonLabel.textContent = `${author}'s thread`;
+    button.append(marker, buttonLabel);
 
-    const name = document.createElement('span');
-    name.className = 'reddit-acc-name';
-    name.textContent = buildLabel(commentEl, author, bylineHidden);
-
-    button.append(marker, name);
-    heading.appendChild(button);
-
-    // When Reddit's byline is hidden, carry its one irreplaceable part - the
-    // link to the commenter - into the heading, on the same visual line as the
-    // toggle. The visible text is short to keep the line quick to read; the
-    // accessible name spells it out for anyone listing links out of context.
+    // The profile link goes before the toggle, so the toggle stays the single
+    // element between it and the heading.
     const profileHref = bylineHidden ? getProfileHref(commentEl, author) : null;
     if (profileHref) {
       const profileLink = document.createElement('a');
@@ -406,8 +452,10 @@
       profileLink.href = profileHref;
       profileLink.textContent = 'profile';
       profileLink.setAttribute('aria-label', `${author}'s profile`);
-      heading.appendChild(profileLink);
+      controls.appendChild(profileLink);
     }
+
+    controls.appendChild(button);
 
     // Reddit binds its own collapse handlers across the comment subtree. Stop
     // the event from reaching them, but without preventDefault, which would
@@ -433,12 +481,14 @@
       }
     });
 
+    commentEl.parentNode.insertBefore(controls, commentEl);
     commentEl.parentNode.insertBefore(heading, commentEl);
     hasInjected = true;
   }
 
   function cleanupInjectedControls() {
     document.querySelectorAll('.' + HEADING_CLASS).forEach((heading) => heading.remove());
+    document.querySelectorAll('.' + CONTROLS_CLASS).forEach((controls) => controls.remove());
     document.querySelectorAll('.reddit-acc-collapsed').forEach(restoreComment);
     restoreMetaRows();
     hasInjected = false;
@@ -478,8 +528,11 @@
   }
 
   function isInjectedNode(node) {
-    return node instanceof Element &&
-      (node.classList.contains(HEADING_CLASS) || node.id === LIVE_LOG_ID);
+    return node instanceof Element && (
+      node.classList.contains(HEADING_CLASS) ||
+      node.classList.contains(CONTROLS_CLASS) ||
+      node.id === LIVE_LOG_ID
+    );
   }
 
   function isOwnMutation(mutation) {

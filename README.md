@@ -9,13 +9,22 @@ Reddit conveys comment nesting visually, with indentation and threadlines, which
 - **One heading per comment**, with its level set by nesting depth: `h2` for a root comment, `h3` for a reply, and so on, capped at `h6`.
 - **A label with context** — `alice, 3 hr. ago` for a root comment, `bob replying to alice, 30 min. ago` for a reply.
 - **A collapse/expand control** for each comment, which hides or shows the comment and everything nested under it.
-- **A profile link** for the commenter, on the same line as the control.
+- **A profile link** for the commenter.
 
-Everything a comment needs is on that one line, so arrowing through the page in browse mode goes heading, comment body, heading, comment body. On new Reddit this means hiding Reddit's own byline row, which otherwise sits between the heading and the comment text and costs several arrow presses to get past. It is removed from the accessibility tree and from the tab order, but stays visible on screen — which is why the author and timestamp are carried up into the heading, and the profile link with them.
+The heading holds text and nothing else. The two controls sit in a row placed immediately *before* it, which is what makes navigation cheap:
 
-Old Reddit is left alone here. Its author link's top-level ancestor is `div.entry`, which wraps the comment body as well, so hiding it would hide the comment. Old Reddit keeps its normal byline, and the timestamp is not duplicated into the heading.
+| Key | Lands on |
+| --- | --- |
+| `H` | the heading — the controls row is skipped |
+| `↓` from the heading | the comment text |
+| `↑` from the heading | the collapse/expand toggle |
+| `↑` twice | the profile link |
 
-State is carried on `aria-expanded`, so the screen reader announces "expanded" and "collapsed" itself. A polite live region is used only for what it would not otherwise say — the number of replies hidden by a collapse.
+Collapsing a thread is a deliberate act, so it does not belong in the path between a heading and the text it labels. Anything focusable inside a heading becomes its own line in browse mode, which is why nothing focusable lives there.
+
+On new Reddit this also means hiding Reddit's own byline row, which otherwise sits between the heading and the comment text. It is removed from the accessibility tree and from the tab order but stays visible on screen, so the author, timestamp, and profile link are reproduced above it and nothing is lost. The byline is located by position — everything the comment renders before its body — rather than by Reddit's class or slot names, which change.
+
+Old Reddit is left alone here. Its byline is one line to begin with and also carries the comment score, which has nowhere else to go, so it stays readable and no timestamp or profile link is duplicated into the heading.
 
 ## Files
 
@@ -48,7 +57,7 @@ The extension runs on these hosts and activates on any page whose path contains 
 
 It supports old Reddit, the React-based redesign, and the current shreddit layout. It also follows Reddit's in-page navigation, so opening a thread by keyboard or click does not require a refresh, and leaving a thread removes everything it injected.
 
-Threads start expanded. Activate a heading's button with `Enter` or `Space` to collapse the comment and its replies; activate it again to bring them back.
+Threads start expanded. From a heading, press up-arrow once to reach that thread's toggle, then `Enter` or `Space` to collapse the comment and its replies; activate it again to bring them back.
 
 ## Releasing
 

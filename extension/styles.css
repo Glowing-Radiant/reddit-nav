@@ -1,12 +1,22 @@
 /* Reddit Accessibility Enhancer Styles */
 
 /*
- * The heading is a plain block; the button inside it carries the visuals. That
- * keeps the heading to a single line for both sighted and screen reader users.
+ * The heading carries the bar; the toggle and the profile link sit inside it as
+ * one flex row. Keeping both on a single visual line is what keeps the comment
+ * to a single stop when arrowing through the page.
  */
 .reddit-acc-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
   margin: 8px 0;
-  padding: 0;
+  padding: 4px 8px;
+  background-color: #1a1a1a;
+  border: 1px solid #333;
+  border-left: 4px solid #ff4500; /* Reddit orange accent */
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #000;
   font-family: 'Courier New', Courier, monospace; /* Retro forum feel */
   font-size: 0.9rem;
   font-weight: bold;
@@ -17,24 +27,45 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  background-color: #1a1a1a;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
   color: #00ff00; /* 12.7:1 on #1a1a1a */
   font-family: inherit;
   font-size: inherit;
   font-weight: inherit;
   text-align: left;
-  border: 1px solid #333;
-  border-left: 4px solid #ff4500; /* Reddit orange accent */
-  border-radius: 2px;
-  box-shadow: 2px 2px 0 #000;
+  border: 0;
   cursor: pointer;
 }
 
 .reddit-acc-toggle:hover {
-  background-color: #262626;
+  color: #7cff7c;
+}
+
+.reddit-acc-profile {
+  flex: none;
+  color: #ffb000; /* 6.9:1 on #1a1a1a */
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
+.reddit-acc-profile:hover {
+  color: #ffffff;
+}
+
+.reddit-acc-profile:focus-visible,
+.reddit-acc-profile:focus {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.reddit-acc-profile:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .reddit-acc-toggle:focus-visible {
@@ -75,19 +106,20 @@ h4.reddit-acc-heading { margin-left: 20px; }
 h5.reddit-acc-heading { margin-left: 30px; }
 h6.reddit-acc-heading { margin-left: 40px; }
 
-h3.reddit-acc-heading .reddit-acc-toggle { border-left-color: #0079d3; }
-h4.reddit-acc-heading .reddit-acc-toggle { border-left-color: #46d160; }
-h5.reddit-acc-heading .reddit-acc-toggle { border-left-color: #ffb000; }
-h6.reddit-acc-heading .reddit-acc-toggle { border-left-color: #7193ff; }
+h3.reddit-acc-heading { border-left-color: #0079d3; }
+h4.reddit-acc-heading { border-left-color: #46d160; }
+h5.reddit-acc-heading { border-left-color: #ffb000; }
+h6.reddit-acc-heading { border-left-color: #7193ff; }
 
 @media (prefers-contrast: more) {
-  .reddit-acc-toggle {
+  .reddit-acc-heading {
     background-color: #000000;
-    color: #ffffff;
     border-color: #ffffff;
   }
 
-  .reddit-acc-marker {
+  .reddit-acc-toggle,
+  .reddit-acc-marker,
+  .reddit-acc-profile {
     color: #ffffff;
   }
 }

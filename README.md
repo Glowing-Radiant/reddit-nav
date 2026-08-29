@@ -7,10 +7,13 @@ Reddit conveys comment nesting visually, with indentation and threadlines, which
 ## What it adds
 
 - **One heading per comment**, with its level set by nesting depth: `h2` for a root comment, `h3` for a reply, and so on, capped at `h6`.
-- **A label with context** — `alice` for a root comment, `bob replying to alice` for a reply.
+- **A label with context** — `alice, 3 hr. ago` for a root comment, `bob replying to alice, 30 min. ago` for a reply.
 - **A collapse/expand control** for each comment, which hides or shows the comment and everything nested under it.
+- **A profile link** for the commenter, on the same line as the control.
 
-The heading contains exactly one focusable element: the disclosure button. That keeps each comment to a **single stop** when arrowing through the page in browse mode, rather than splitting the heading, its label, and a separate button across several lines.
+Everything a comment needs is on that one line, so arrowing through the page in browse mode goes heading, comment body, heading, comment body. On new Reddit this means hiding Reddit's own byline row, which otherwise sits between the heading and the comment text and costs several arrow presses to get past. It is removed from the accessibility tree and from the tab order, but stays visible on screen — which is why the author and timestamp are carried up into the heading, and the profile link with them.
+
+Old Reddit is left alone here. Its author link's top-level ancestor is `div.entry`, which wraps the comment body as well, so hiding it would hide the comment. Old Reddit keeps its normal byline, and the timestamp is not duplicated into the heading.
 
 State is carried on `aria-expanded`, so the screen reader announces "expanded" and "collapsed" itself. A polite live region is used only for what it would not otherwise say — the number of replies hidden by a collapse.
 

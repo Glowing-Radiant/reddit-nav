@@ -4,6 +4,31 @@ All notable changes to this project are documented here. Versions match the
 `version` field in `extension/manifest.json`, and each release is built from the
 tag of the same name.
 
+## Unreleased
+
+### Fixed
+
+- **Reddit's byline no longer sits between the heading and the comment body.**
+  On new Reddit the `commentMeta` and `commentAvatar` rows cost several arrow
+  presses to get past before reaching the comment text. Those rows are now taken
+  out of the accessibility tree, and their focusable content out of the tab
+  order, so the heading is followed directly by the comment body. They remain
+  visible on screen.
+- The comment timestamp is carried up into the heading label, so it reads as
+  `alice replying to bob, 3 hr. ago`.
+- The author's profile link is carried into the heading, on the same visual line
+  as the toggle, so hiding the byline does not make the commenter unreachable.
+  It reads as `profile`, with an accessible name of `alice's profile`.
+
+### Notes
+
+- Old Reddit is deliberately untouched: there the author link's top-level
+  ancestor is `div.entry`, which wraps the comment body too, so hiding it would
+  hide the comment. Its byline stays readable and the timestamp is not
+  duplicated into the heading.
+- The heading now holds two focusable elements, the toggle and the profile link.
+  They are laid out on one line so browse mode treats them as one stop.
+
 ## 1.2.0
 
 First release prepared for the Chrome Web Store.

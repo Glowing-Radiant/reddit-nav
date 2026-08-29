@@ -31,6 +31,18 @@
     'div.comment[data-fullname^="t1_"]'
   ].join(', ');
 
+  // Reddit's own byline sits between the heading and the comment body and costs
+  // several arrow presses to get past. Its author and timestamp are hoisted into
+  // the heading, so the row itself is redundant and is taken out of the
+  // accessibility tree. Only rows whose structure is known are touched; on any
+  // other layout nothing is hidden and the byline is left as it is.
+  const META_SELECTORS = [
+    '[slot="commentMeta"]',
+    '[slot="commentAvatar"]'
+  ].join(', ');
+
+  const FOCUSABLE_SELECTORS = 'a[href], button, input, select, textarea, [tabindex]';
+
   let currentUrl = location.href;
   let scanTimer = null;
   let generatedId = 0;
@@ -132,6 +144,71 @@
     return fullname.startsWith('t1_') || Boolean(commentEl.querySelector('.entry .tagline .author'));
   }
 
+  // True when el sits inside commentEl without another comment in between, so a
+  // parent comment never reads a reply's byline or timestamp as its own.
+  function belongsToComment(commentEl, el) {
+    let node = el.parentElement;
+    while (node && node !== commentEl) {
+      if (isActualComment(node)) return false;
+      node = node.parentElement;
+    }
+    return node === commentEl;
+  }
+
+  function queryOwn(commentEl, selector) {
+    for (const el of commentEl.querySelectorAll(selector)) {
+      if (belongsToComment(commentEl, el)) return el;
+    }
+    return null;
+  }
+
+  function queryAllOwn(commentEl, selector) {
+    return Array.from(commentEl.querySelectorAll(selector))
+      .filter((el) => belongsToComment(commentEl, el));
+  }
+
+  function formatRelativeTime(isoValue) {
+    const then = Date.parse(isoValue);
+    if (Number.isNaN(then)) return null;
+
+    const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
+    const units = [
+      ['year', 31536000],
+      ['month', 2592000],
+      ['day', 86400],
+      ['hour', 3600],
+      ['minute', 60]
+    ];
+
+    for (const [unit, size] of units) {
+      const value = Math.floor(seconds / size);
+      if (value >= 1) return `${value} ${unit}${value === 1 ? '' : 's'} ago`;
+    }
+    return 'just now';
+  }
+
+  function getCommentTimestamp(commentEl) {
+    const timeEl = queryOwn(commentEl, 'time[datetime]');
+    if (!timeEl) return null;
+
+    // Prefer whatever Reddit renders, so the heading agrees with the page. The
+    // element can still be empty before hydration, hence the computed fallback.
+    const rendered = timeEl.textContent.trim();
+    if (rendered) return rendered;
+
+    return formatRelativeTime(timeEl.getAttribute('datetime'));
+  }
+
+  function getProfileHref(commentEl, author) {
+    const link = queryOwn(commentEl, 'a[href*="/user/"], a[href*="/u/"]');
+    const href = link?.getAttribute('href');
+    if (href) return href;
+
+    // Only synthesise a URL for something shaped like a real username, so
+    // "[deleted]" and the unknown-author fallback do not become broken links.
+    return /^[A-Za-z0-9_-]{3,20}$/.test(author) ? `/user/${author}/` : null;
+  }
+
   function getParentComment(commentEl) {
     let parent = commentEl.parentElement;
     while (parent) {
@@ -164,12 +241,82 @@
     return Array.from(commentEl.querySelectorAll(COMMENT_SELECTORS)).filter(isActualComment).length;
   }
 
-  function buildLabel(commentEl) {
-    const author = getCommentAuthor(commentEl);
+  function buildLabel(commentEl, author, bylineHidden) {
     const parentComment = getParentComment(commentEl);
-    if (!parentComment) return author;
+    const who = parentComment
+      ? `${author} replying to ${getCommentAuthor(parentComment)}`
+      : author;
 
-    return author + ' replying to ' + getCommentAuthor(parentComment);
+    // Only carry the timestamp up when Reddit's own byline has been hidden.
+    // Where the byline still reads normally, repeating it here would just be
+    // one more thing to listen to.
+    if (!bylineHidden) return who;
+
+    const timestamp = getCommentTimestamp(commentEl);
+    return timestamp ? `${who}, ${timestamp}` : who;
+  }
+
+  // Anything that could be the comment body. A candidate byline containing one
+  // of these is not a byline, and hiding it would hide the comment itself.
+  const BODY_SELECTORS = '[slot="comment"], .usertext-body, .md, [data-testid="comment-top-meta"] ~ *';
+
+  function findMetaRowFallback(commentEl) {
+    // Only for new Reddit, and only as a safety net in case Reddit renames its
+    // slots. Old Reddit is deliberately excluded: there the author link's
+    // top-level ancestor is div.entry, which wraps the comment body too, so this
+    // heuristic would hide the whole comment.
+    if (commentEl.tagName !== 'SHREDDIT-COMMENT') return null;
+
+    const link = queryOwn(commentEl, 'a[href*="/user/"]');
+    if (!link) return null;
+
+    let node = link;
+    while (node.parentElement && node.parentElement !== commentEl) node = node.parentElement;
+    if (node.parentElement !== commentEl) return null;
+
+    // A byline carries a timestamp, holds no comment body, and is short.
+    if (!node.querySelector('time[datetime]')) return null;
+    if (node.matches(BODY_SELECTORS) || node.querySelector(BODY_SELECTORS)) return null;
+    if (node.textContent.trim().length > 200) return null;
+
+    return node;
+  }
+
+  function findMetaRows(commentEl) {
+    const rows = queryAllOwn(commentEl, META_SELECTORS);
+    if (rows.length > 0) return rows;
+
+    const fallback = findMetaRowFallback(commentEl);
+    return fallback ? [fallback] : [];
+  }
+
+  function suppressMetaRows(commentEl) {
+    for (const row of findMetaRows(commentEl)) {
+      if (row.dataset.redditAccSuppressed === 'true') continue;
+      row.dataset.redditAccSuppressed = 'true';
+      row.setAttribute('aria-hidden', 'true');
+
+      // A focusable element inside aria-hidden content is still reachable by Tab
+      // but announces nothing, so take these out of the tab order as well.
+      for (const el of row.querySelectorAll(FOCUSABLE_SELECTORS)) {
+        el.dataset.redditAccTabindex = el.getAttribute('tabindex') ?? '';
+        el.setAttribute('tabindex', '-1');
+      }
+    }
+  }
+
+  function restoreMetaRows() {
+    document.querySelectorAll('[data-reddit-acc-suppressed]').forEach((row) => {
+      row.removeAttribute('aria-hidden');
+      delete row.dataset.redditAccSuppressed;
+    });
+
+    document.querySelectorAll('[data-reddit-acc-tabindex]').forEach((el) => {
+      const original = el.dataset.redditAccTabindex;
+      if (original) el.setAttribute('tabindex', original);
+      else el.removeAttribute('tabindex');
+      delete el.dataset.redditAccTabindex;
+    });
   }
 
   function ensureCommentId(commentEl) {
@@ -213,6 +360,11 @@
   function processComment(commentEl) {
     if (!isActualComment(commentEl)) return;
     if (!commentEl.parentNode) return;
+
+    // Runs on every scan, not just the first, so the byline is suppressed again
+    // after Reddit re-renders a comment and drops our attributes.
+    suppressMetaRows(commentEl);
+
     if (isProcessed(commentEl)) return;
 
     restoreComment(commentEl);
@@ -233,12 +385,29 @@
     marker.setAttribute('aria-hidden', 'true');
     marker.textContent = '[-]';
 
+    const author = getCommentAuthor(commentEl);
+    const bylineHidden = findMetaRows(commentEl).length > 0;
+
     const name = document.createElement('span');
     name.className = 'reddit-acc-name';
-    name.textContent = buildLabel(commentEl);
+    name.textContent = buildLabel(commentEl, author, bylineHidden);
 
     button.append(marker, name);
     heading.appendChild(button);
+
+    // When Reddit's byline is hidden, carry its one irreplaceable part - the
+    // link to the commenter - into the heading, on the same visual line as the
+    // toggle. The visible text is short to keep the line quick to read; the
+    // accessible name spells it out for anyone listing links out of context.
+    const profileHref = bylineHidden ? getProfileHref(commentEl, author) : null;
+    if (profileHref) {
+      const profileLink = document.createElement('a');
+      profileLink.className = 'reddit-acc-profile';
+      profileLink.href = profileHref;
+      profileLink.textContent = 'profile';
+      profileLink.setAttribute('aria-label', `${author}'s profile`);
+      heading.appendChild(profileLink);
+    }
 
     // Reddit binds its own collapse handlers across the comment subtree. Stop
     // the event from reaching them, but without preventDefault, which would
@@ -271,6 +440,7 @@
   function cleanupInjectedControls() {
     document.querySelectorAll('.' + HEADING_CLASS).forEach((heading) => heading.remove());
     document.querySelectorAll('.reddit-acc-collapsed').forEach(restoreComment);
+    restoreMetaRows();
     hasInjected = false;
   }
 

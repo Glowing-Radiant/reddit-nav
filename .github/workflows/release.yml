@@ -1,0 +1,60 @@
+name: Release
+
+# Releases are tag-driven: push a tag matching the manifest version (for
+# example 1.2.0) and this builds the Web Store archive and publishes it as a
+# stable GitHub release. Tags ending in -beta/-rc are marked as prereleases.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Resolve version
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="$(node -p "require('./extension/manifest.json').version")"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [[ "${tag}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Fails the release if the tag does not match the manifest version, so a
+      # published archive always reports the version it was tagged with.
+      - name: Verify extension
+        run: npm run verify -- --tag="${{ steps.version.outputs.tag }}"
+
+      - name: Build upload package
+        run: npm run package
+
+      - name: Generate release notes
+        run: node scripts/release-notes.js "${{ steps.version.outputs.version }}" > RELEASE_NOTES.md
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "reddit-accessibility-enhancer-${{ steps.version.outputs.version }}.zip" \
+            --title "Reddit Accessibility Enhancer ${{ steps.version.outputs.version }}" \
+            --notes-file RELEASE_NOTES.md \
+            --prerelease=${{ steps.version.outputs.prerelease }} \
+            --latest=${{ steps.version.outputs.prerelease == 'false' }}

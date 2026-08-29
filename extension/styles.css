@@ -1,64 +1,99 @@
 /* Reddit Accessibility Enhancer Styles */
 
+/*
+ * The heading is a plain block; the button inside it carries the visuals. That
+ * keeps the heading to a single line for both sighted and screen reader users.
+ */
 .reddit-acc-heading {
-  display: block;
-  font-family: 'Courier New', Courier, monospace; /* Retro feel */
-  background-color: #1a1a1a;
-  color: #00ff00; /* Neon green on dark for high contrast */
-  padding: 4px 8px;
-  margin-bottom: 8px;
-  border: 1px solid #333;
+  margin: 8px 0;
+  padding: 0;
+  font-family: 'Courier New', Courier, monospace; /* Retro forum feel */
   font-size: 0.9rem;
   font-weight: bold;
-  border-left: 4px solid #ff4500; /* Reddit orange accent */
-  border-radius: 2px;
-  box-shadow: 2px 2px 0px #000;
-  text-transform: lowercase; /* Retro forum vibe */
-  display: flex;
-  align-items: center;
+  line-height: 1.4;
 }
 
 .reddit-acc-toggle {
-  background: #333;
-  border: 1px solid #444;
-  color: #ff4500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  background-color: #1a1a1a;
+  color: #00ff00; /* 12.7:1 on #1a1a1a */
   font-family: inherit;
-  font-weight: bold;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+  border: 1px solid #333;
+  border-left: 4px solid #ff4500; /* Reddit orange accent */
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #000;
   cursor: pointer;
-  margin-right: 12px;
-  padding: 0 6px;
-  border-radius: 3px;
-  font-size: 0.8rem;
 }
 
 .reddit-acc-toggle:hover {
-  background: #444;
-  color: #fff;
+  background-color: #262626;
 }
 
-/* Collapsed state logic */
-.reddit-acc-collapsed > *:not(.reddit-acc-heading) {
+.reddit-acc-toggle:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Fallback for browsers without :focus-visible support. */
+.reddit-acc-toggle:focus {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.reddit-acc-toggle:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Decorative [-] / [+] marker; hidden from assistive technology in content.js. */
+.reddit-acc-marker {
+  flex: none;
+  color: #ffb000; /* 6.9:1 on #1a1a1a */
+}
+
+.reddit-acc-name {
+  overflow-wrap: anywhere;
+}
+
+/* Collapsed state */
+.reddit-acc-collapsed {
   display: none !important;
 }
 
-.reddit-acc-collapsed::after {
-  content: " (Comment and replies hidden. Scale: +)";
-  display: inline-block;
-  font-size: 0.7rem;
-  color: #ffb000;
-  margin-left: 8px;
-  font-family: 'Courier New', Courier, monospace;
+/* Depth indicators. Heading level already conveys depth to screen readers, so
+   these are purely visual. */
+h2.reddit-acc-heading { font-size: 1rem; }
+h3.reddit-acc-heading { margin-left: 10px; }
+h4.reddit-acc-heading { margin-left: 20px; }
+h5.reddit-acc-heading { margin-left: 30px; }
+h6.reddit-acc-heading { margin-left: 40px; }
+
+h3.reddit-acc-heading .reddit-acc-toggle { border-left-color: #0079d3; }
+h4.reddit-acc-heading .reddit-acc-toggle { border-left-color: #46d160; }
+h5.reddit-acc-heading .reddit-acc-toggle { border-left-color: #ffb000; }
+h6.reddit-acc-heading .reddit-acc-toggle { border-left-color: #7193ff; }
+
+@media (prefers-contrast: more) {
+  .reddit-acc-toggle {
+    background-color: #000000;
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+
+  .reddit-acc-marker {
+    color: #ffffff;
+  }
 }
 
-/* Depth indicators */
-h2.reddit-acc-heading { border-left-color: #ff4500; font-size: 1.1rem; }
-h3.reddit-acc-heading { border-left-color: #0079d3; margin-left: 10px; }
-h4.reddit-acc-heading { border-left-color: #46d160; margin-left: 20px; }
-h5.reddit-acc-heading { border-left-color: #ffb000; margin-left: 30px; }
-h6.reddit-acc-heading { border-left-color: #7193ff; margin-left: 40px; }
-
-/* Screen reader only utility (if we ever need it) */
-.sr-only {
+/* Screen-reader-only live region used for reply-count announcements. */
+.reddit-acc-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;

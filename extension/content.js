@@ -1,171 +1,294 @@
 /**
  * Reddit Accessibility Enhancer - Content Script
- * Converts comment nesting into a heading structure for better screen reader navigation.
+ *
+ * Converts Reddit's visual comment nesting into a real heading structure so
+ * screen reader users can navigate threads with heading keys, and adds one
+ * collapse/expand control per comment.
+ *
+ * Accessibility contract:
+ * - Each comment is preceded by a heading whose level reflects nesting depth.
+ * - The heading contains exactly one focusable element: the disclosure button.
+ *   This keeps a comment to a single stop in browse mode (NVDA/JAWS arrow keys)
+ *   instead of splitting the heading, its label, and the button across lines.
+ * - The button carries aria-expanded, so state is announced natively. The live
+ *   region only adds information the screen reader does not already give.
  */
 
 (function () {
-  console.log("Reddit Accessibility Enhancer active.");
+  'use strict';
 
-  const processedComments = new Set();
+  const HEADING_CLASS = 'reddit-acc-heading';
+  const LIVE_LOG_ID = 'reddit-acc-live-log';
+  const SCAN_DEBOUNCE_MS = 250;
+  const MIN_HEADING_LEVEL = 2;
+  const MAX_HEADING_LEVEL = 6;
+
+  const COMMENT_SELECTORS = [
+    'shreddit-comment',
+    'div[data-testid="comment"]',
+    'div.thing.comment',
+    'div.comment[id^="thing_t1_"]',
+    'div.comment[data-fullname^="t1_"]'
+  ].join(', ');
+
   let currentUrl = location.href;
   let scanTimer = null;
+  let generatedId = 0;
+  let hasInjected = false;
 
-  function createLiveLog() {
-    const log = document.createElement('div');
-    log.id = 'reddit-acc-live-log';
+  function isCommentPage() {
+    return /\/comments\/[a-z0-9]+/i.test(location.pathname);
+  }
+
+  function getLiveLog() {
+    let log = document.getElementById(LIVE_LOG_ID);
+    if (log) return log;
+
+    log = document.createElement('div');
+    log.id = LIVE_LOG_ID;
+    log.className = 'reddit-acc-sr-only';
+    log.setAttribute('role', 'status');
     log.setAttribute('aria-live', 'polite');
-    log.className = 'sr-only';
     document.body.appendChild(log);
     return log;
   }
 
+  function announce(message) {
+    const log = getLiveLog();
+    // Reassigning identical text would not retrigger the announcement.
+    log.textContent = '';
+    log.textContent = message;
+  }
+
+  function cleanUsername(value) {
+    if (!value) return null;
+
+    const profileLabelMatch = value.match(/^(.+?)'s profile/i);
+    const candidate = (profileLabelMatch ? profileLabelMatch[1] : value)
+      .replace(/^u\//i, '')
+      .replace(/^@/, '')
+      .trim();
+
+    if (!candidate || /\s/.test(candidate)) return null;
+    return candidate;
+  }
+
+  function getUsernameFromProfileLink(linkEl) {
+    if (!linkEl) return null;
+
+    const href = linkEl.getAttribute('href') || '';
+    const hrefMatch = href.match(/\/(?:user|u)\/([^/?#]+)/i);
+    if (hrefMatch) return cleanUsername(decodeURIComponent(hrefMatch[1]));
+
+    return cleanUsername(
+      linkEl.getAttribute('aria-label') ||
+      linkEl.getAttribute('title') ||
+      linkEl.textContent
+    );
+  }
+
   function getCommentAuthor(commentEl) {
-    // Shreddit (Newest Reddit)
-    const shredditAuthor = commentEl.getAttribute('author');
+    // New Reddit (shreddit web components)
+    const shredditAuthor = cleanUsername(commentEl.getAttribute('author'));
     if (shredditAuthor) return shredditAuthor;
 
-    // New Reddit
-    const authorLink = commentEl.querySelector('a[data-testid="comment_author_link"], a[href*="/user/"]');
-    if (authorLink) return authorLink.textContent.replace('u/', '');
+    // Older React-based Reddit
+    const authorLink = commentEl.querySelector(
+      'a[data-testid="comment_author_link"], a[href*="/user/"], a[href*="/u/"]'
+    );
+    const linkedAuthor = getUsernameFromProfileLink(authorLink);
+    if (linkedAuthor) return linkedAuthor;
 
     // Old Reddit
-    const oldAuthor = commentEl.querySelector('.author');
-    if (oldAuthor) return oldAuthor.textContent;
+    const oldAuthorName = cleanUsername(commentEl.querySelector('.author')?.textContent);
+    if (oldAuthorName) return oldAuthorName;
 
-    return "Unknown Author";
+    return 'Unknown author';
   }
 
-  function getCommentDepth(commentEl) {
-    // Shreddit
-    const depthAttr = commentEl.getAttribute('depth');
-    if (depthAttr !== null) return parseInt(depthAttr, 10);
+  function isActualComment(commentEl) {
+    if (!(commentEl instanceof Element)) return false;
 
-    // New Reddit
-    // Comments are nested in divs with specific styles or indicators.
-    // This is trickier, often measured by left padding or specific wrappers.
-    let depth = 0;
-    let parent = commentEl.parentElement;
-    while (parent && !parent.classList.contains('CommentTree')) {
-       if (parent.getAttribute('data-testid') === 'threadline' || parent.style.paddingLeft) {
-         // rough heuristic
-       }
-       parent = parent.parentElement;
+    if (commentEl.tagName === 'SHREDDIT-COMMENT') {
+      return Boolean(
+        commentEl.getAttribute('author') ||
+        commentEl.getAttribute('thingid') ||
+        commentEl.getAttribute('permalink') ||
+        commentEl.getAttribute('depth')
+      );
     }
-    
-    // Fallback search for nested structures
-    const nestingIndicators = commentEl.querySelectorAll('div[data-testid="comment-nesting-indicator"]');
-    if (nestingIndicators.length > 0) return nestingIndicators.length;
 
-    return 0;
+    if (commentEl.matches('div[data-testid="comment"]')) {
+      return Boolean(
+        commentEl.querySelector('a[data-testid="comment_author_link"], a[href*="/user/"]') ||
+        commentEl.id.startsWith('t1_') ||
+        commentEl.getAttribute('data-fullname')?.startsWith('t1_')
+      );
+    }
+
+    if (!commentEl.matches('div.thing.comment, div.comment')) return false;
+
+    const fullname = commentEl.getAttribute('data-fullname') || commentEl.id.replace(/^thing_/, '');
+    return fullname.startsWith('t1_') || Boolean(commentEl.querySelector('.entry .tagline .author'));
   }
 
-  function getParentAuthor(commentEl) {
-    // Find the nearest ancestor comment and get its author
+  function getParentComment(commentEl) {
     let parent = commentEl.parentElement;
     while (parent) {
-      if (parent.tagName === 'SHREDDIT-COMMENT' || parent.getAttribute('data-testid') === 'comment' || parent.classList.contains('comment')) {
-        return getCommentAuthor(parent);
-      }
+      if (isActualComment(parent)) return parent;
       parent = parent.parentElement;
     }
     return null;
   }
 
-  function expandCommentByDefault(commentEl) {
+  function getCommentDepth(commentEl) {
+    // New Reddit exposes depth directly.
+    const depthAttr = commentEl.getAttribute('depth');
+    if (depthAttr !== null) {
+      const depth = parseInt(depthAttr, 10);
+      if (!Number.isNaN(depth)) return Math.max(depth, 0);
+    }
+
+    // Every other layout nests replies inside their parent comment, so counting
+    // ancestor comments gives the same answer without layout-specific guesses.
+    let depth = 0;
+    let parent = getParentComment(commentEl);
+    while (parent) {
+      depth += 1;
+      parent = getParentComment(parent);
+    }
+    return depth;
+  }
+
+  function countReplies(commentEl) {
+    return Array.from(commentEl.querySelectorAll(COMMENT_SELECTORS)).filter(isActualComment).length;
+  }
+
+  function buildLabel(commentEl) {
+    const author = getCommentAuthor(commentEl);
+    const parentComment = getParentComment(commentEl);
+    if (!parentComment) return author;
+
+    return author + ' replying to ' + getCommentAuthor(parentComment);
+  }
+
+  function ensureCommentId(commentEl) {
+    if (!commentEl.id) {
+      generatedId += 1;
+      commentEl.id = 'reddit-acc-comment-' + generatedId;
+    }
+    return commentEl.id;
+  }
+
+  function isProcessed(commentEl) {
+    // The heading is always the comment's immediately preceding sibling, so its
+    // presence is the single source of truth. If Reddit re-renders and drops it,
+    // the comment is simply processed again.
+    return commentEl.previousElementSibling?.classList.contains(HEADING_CLASS) === true;
+  }
+
+  function setCollapsed(commentEl, button, marker, isCollapsed) {
+    button.setAttribute('aria-expanded', String(!isCollapsed));
+    marker.textContent = isCollapsed ? '[+]' : '[-]';
+    commentEl.classList.toggle('reddit-acc-collapsed', isCollapsed);
+    commentEl.hidden = isCollapsed;
+
+    if (isCollapsed) {
+      commentEl.style.setProperty('display', 'none', 'important');
+    } else {
+      commentEl.style.removeProperty('display');
+    }
+  }
+
+  function restoreComment(commentEl) {
     commentEl.classList.remove('reddit-acc-collapsed');
-    commentEl.removeAttribute('collapsed');
-    commentEl.setAttribute('aria-expanded', 'true');
+    commentEl.hidden = false;
+    commentEl.style.removeProperty('display');
+    // Cleared for comments touched by earlier versions of the extension, which
+    // put these on the comment itself instead of on the control.
+    commentEl.removeAttribute('aria-hidden');
+    commentEl.removeAttribute('aria-expanded');
   }
 
   function processComment(commentEl) {
-    if (processedComments.has(commentEl)) return;
-    processedComments.add(commentEl);
-    expandCommentByDefault(commentEl);
+    if (!isActualComment(commentEl)) return;
+    if (!commentEl.parentNode) return;
+    if (isProcessed(commentEl)) return;
 
-    const author = getCommentAuthor(commentEl);
+    restoreComment(commentEl);
+
     const depth = getCommentDepth(commentEl);
-    const parentAuthor = getParentAuthor(commentEl);
+    const headingLevel = Math.min(depth + MIN_HEADING_LEVEL, MAX_HEADING_LEVEL);
+    const heading = document.createElement('h' + headingLevel);
+    heading.className = HEADING_CLASS;
 
-    // Create heading level (H2 for root, H3 for depth 1, etc.)
-    // Cap at H6 for HTML standards, though screen readers can handle more.
-    const headingLevel = Math.min(depth + 2, 6);
-    const heading = document.createElement(`h${headingLevel}`);
-    
-    // Retro Forum Style Labelling
-    let label = `${author}`;
-    if (parentAuthor) {
-      label += ` replying to ${parentAuthor}`;
-    } else {
-      label += ` started a thread`;
-    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'reddit-acc-toggle';
+    button.setAttribute('aria-expanded', 'true');
+    button.setAttribute('aria-controls', ensureCommentId(commentEl));
 
-    heading.textContent = label;
-    heading.className = 'reddit-acc-heading';
-    
-    // Create toggle button
-    const toggleBtn = document.createElement('button');
-    toggleBtn.className = 'reddit-acc-toggle';
-    toggleBtn.textContent = '[-]';
-    toggleBtn.setAttribute('aria-expanded', 'true');
-    toggleBtn.setAttribute('aria-label', `Collapse ${author}'s thread`);
-    
-    toggleBtn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
-      const newState = !isExpanded;
-      
-      toggleBtn.setAttribute('aria-expanded', newState.toString());
-      toggleBtn.textContent = newState ? '[-]' : '[+]';
-      
-      if (newState) {
-        commentEl.classList.remove('reddit-acc-collapsed');
-      } else {
-        commentEl.classList.add('reddit-acc-collapsed');
+    const marker = document.createElement('span');
+    marker.className = 'reddit-acc-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.textContent = '[-]';
+
+    const name = document.createElement('span');
+    name.className = 'reddit-acc-name';
+    name.textContent = buildLabel(commentEl);
+
+    button.append(marker, name);
+    heading.appendChild(button);
+
+    // Reddit binds its own collapse handlers across the comment subtree. Stop
+    // the event from reaching them, but without preventDefault, which would
+    // also suppress the focus the screen reader needs to announce the change.
+    const stopRedditHandlers = (event) => event.stopPropagation();
+    button.addEventListener('pointerdown', stopRedditHandlers);
+    button.addEventListener('mousedown', stopRedditHandlers);
+
+    // A native button already fires click for Enter and Space, so no key
+    // handlers belong here; the ones this replaced double-toggled the thread.
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const willCollapse = button.getAttribute('aria-expanded') === 'true';
+      const replyCount = willCollapse ? countReplies(commentEl) : 0;
+      setCollapsed(commentEl, button, marker, willCollapse);
+
+      // The screen reader announces "collapsed"/"expanded" from aria-expanded,
+      // so only the reply count is worth adding, and only when hiding replies.
+      if (willCollapse && replyCount > 0) {
+        announce(replyCount + (replyCount === 1 ? ' reply hidden.' : ' replies hidden.'));
       }
-      
-      // Announce to screen reader
-      const liveLog = document.getElementById('reddit-acc-live-log') || createLiveLog();
-      const replyCount = commentEl.querySelectorAll('shreddit-comment, div[data-testid="comment"]').length;
-      liveLog.textContent = `${newState ? 'Expanded' : 'Collapsed'} ${author}'s comment. ${!newState ? replyCount + ' hidden replies.' : ''}`;
-    };
+    });
 
-    heading.prepend(toggleBtn);
-    
-    // Add ARIA labels to ensure screen readers treat it correctly
-    heading.setAttribute('aria-label', `Comment level ${depth}: ${label}`);
+    commentEl.parentNode.insertBefore(heading, commentEl);
+    hasInjected = true;
+  }
 
-    // Insert at the top of the comment element
-    if (commentEl.firstChild) {
-      commentEl.insertBefore(heading, commentEl.firstChild);
-    } else {
-      commentEl.appendChild(heading);
-    }
+  function cleanupInjectedControls() {
+    document.querySelectorAll('.' + HEADING_CLASS).forEach((heading) => heading.remove());
+    document.querySelectorAll('.reddit-acc-collapsed').forEach(restoreComment);
+    hasInjected = false;
   }
 
   function scanForComments() {
-    // Shreddit
-    const shredditComments = document.querySelectorAll('shreddit-comment');
-    shredditComments.forEach(processComment);
-
-    // New Reddit
-    const newRedditComments = document.querySelectorAll('div[data-testid="comment"]');
-    newRedditComments.forEach(processComment);
-
-    // Old Reddit
-    const oldRedditComments = document.querySelectorAll('.comment');
-    oldRedditComments.forEach(processComment);
+    if (isCommentPage()) {
+      document.querySelectorAll(COMMENT_SELECTORS).forEach(processComment);
+    } else if (hasInjected) {
+      cleanupInjectedControls();
+    }
   }
 
   function scheduleScan() {
-    if (scanTimer) {
-      clearTimeout(scanTimer);
-    }
+    if (scanTimer) clearTimeout(scanTimer);
 
     scanTimer = setTimeout(() => {
       scanTimer = null;
       scanForComments();
-    }, 250);
+    }, SCAN_DEBOUNCE_MS);
   }
 
   function handleRouteChange() {
@@ -184,21 +307,29 @@
     };
   }
 
-  // Use MutationObserver for dynamic content
+  function isInjectedNode(node) {
+    return node instanceof Element &&
+      (node.classList.contains(HEADING_CLASS) || node.id === LIVE_LOG_ID);
+  }
+
+  function isOwnMutation(mutation) {
+    return Array.from(mutation.addedNodes).every(isInjectedNode) &&
+      Array.from(mutation.removedNodes).every(isInjectedNode);
+  }
+
   const observer = new MutationObserver((mutations) => {
     handleRouteChange();
-    scheduleScan();
-  });
 
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true
+    // Ignore the headings and live region we insert ourselves, or every scan
+    // would schedule the next one and the observer would never settle.
+    if (mutations.every(isOwnMutation)) return;
+    scheduleScan();
   });
 
   patchHistoryMethod('pushState');
   patchHistoryMethod('replaceState');
   window.addEventListener('popstate', handleRouteChange);
 
-  // Initial scan
+  observer.observe(document.body, { childList: true, subtree: true });
   scanForComments();
 })();

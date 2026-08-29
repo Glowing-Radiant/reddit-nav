@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Reddit Accessibility Enhancer",
-  "version": "1.1",
-  "description": "Makes Reddit comments more accessible by converting hierarchy to headings.",
+  "version": "1.2.0",
+  "description": "Adds headings and collapse controls to Reddit comments so screen reader users can navigate threads quickly.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
       "matches": [
@@ -12,7 +18,9 @@
         "https://old.reddit.com/*"
       ],
       "js": ["content.js"],
-      "css": ["styles.css"]
+      "css": ["styles.css"],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ]
 }

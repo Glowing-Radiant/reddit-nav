@@ -1,0 +1,8 @@
+# Keep line endings identical on every platform. Without this, core.autocrlf
+# hands Windows checkouts CRLF while CI checks out LF, so the same commit
+# packages to two different archives and builds stop being reproducible.
+* text=auto eol=lf
+
+*.png binary
+*.crx binary
+*.zip binary

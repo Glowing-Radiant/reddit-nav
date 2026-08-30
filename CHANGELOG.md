@@ -41,6 +41,16 @@ tag of the same name.
 - `aria-hidden` is re-asserted on every scan and watched by its own observer, so
   a re-render cannot leave the byline readable.
 
+- **The byline is a `<summary>` inside the same `<details>` as the body.** This
+  is why every earlier attempt missed it. New Reddit builds a comment as
+  `<details role="article"><summary>byline</summary><div>body…</div></details>`,
+  so walking up from the body to the comment's top-level branch lands on
+  `<details>` and finds no earlier siblings at all. The search now takes earlier
+  siblings at *every* level between the body and the comment, which reaches the
+  `<summary>` and the threadline decorations with it.
+- `<summary>` is focusable without carrying a `tabindex`, so the hidden row is
+  now taken out of the tab order itself, not only its descendants.
+
 ### Added
 
 - `Alt+Shift+D` on a comment page copies the structure of the first comment to

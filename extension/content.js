@@ -57,7 +57,11 @@
     '.flat-list.buttons'
   ].join(', ');
 
-  const FOCUSABLE_SELECTORS = 'a[href], button, input, select, textarea, [tabindex]';
+  // summary and details are included because new Reddit builds each comment as
+  // <details><summary>byline</summary>...</details>, so the hidden row is itself
+  // natively focusable.
+  const FOCUSABLE_SELECTORS =
+    'a[href], button, input, select, textarea, summary, details, [tabindex]';
 
   let currentUrl = location.href;
   let scanTimer = null;
@@ -289,18 +293,10 @@
     return total;
   }
 
-  function topLevelBranch(commentEl, el) {
-    let branch = el;
-    while (branch.parentElement && branch.parentElement !== commentEl) {
-      branch = branch.parentElement;
-    }
-    return branch.parentElement === commentEl ? branch : null;
-  }
-
-  // Returns the comment's own top-level branch that contains the comment text.
-  function findBodyBranch(commentEl) {
+  // Returns the element holding the comment text itself.
+  function findBodyElement(commentEl) {
     const known = queryOwn(commentEl, BODY_SELECTORS);
-    if (known) return topLevelBranch(commentEl, known);
+    if (known) return known;
 
     // No selector matched, so fall back to shape: of the comment's own
     // branches, the body is the one carrying the most text. Guessing wrong here
@@ -321,18 +317,26 @@
   }
 
   // Everything the comment renders before its body is byline furniture: avatar,
-  // author, flair, timestamp. Selecting by position rather than by Reddit's
-  // class or slot names means this keeps working when those names change, which
-  // is exactly what went wrong before.
+  // author, flair, timestamp, threadlines. Selecting by position rather than by
+  // Reddit's class or slot names means this keeps working when those names
+  // change, which is exactly what went wrong before.
+  //
+  // The walk climbs from the body to the comment, taking earlier siblings at
+  // every level rather than only the top one. New Reddit puts both the byline
+  // and the body inside a single <details>, as <summary> and a sibling grid, so
+  // a top-level-only check finds nothing to hide and misses the byline entirely.
   function rowsBeforeBody(commentEl) {
-    const branch = findBodyBranch(commentEl);
-    if (!branch) return [];
+    const body = findBodyElement(commentEl);
+    if (!body) return [];
 
     const rows = [];
-    for (let el = branch.previousElementSibling; el; el = el.previousElementSibling) {
-      if (el.classList.contains(HEADING_CLASS) || el.classList.contains(CONTROLS_CLASS)) continue;
-      if (!isSafeToHide(el)) return [];
-      rows.push(el);
+    let node = body;
+    while (node && node !== commentEl) {
+      for (let el = node.previousElementSibling; el; el = el.previousElementSibling) {
+        if (isInjectedNode(el) || isActualComment(el)) continue;
+        if (isSafeToHide(el)) rows.push(el);
+      }
+      node = node.parentElement;
     }
     return rows;
   }
@@ -392,8 +396,10 @@
       }
 
       // A focusable element inside aria-hidden content is still reachable by Tab
-      // but announces nothing, so take these out of the tab order as well.
-      for (const el of row.querySelectorAll(FOCUSABLE_SELECTORS)) {
+      // but announces nothing, so take these out of the tab order as well. The
+      // row itself counts: <summary> is focusable without any tabindex.
+      const focusable = row.querySelectorAll(FOCUSABLE_SELECTORS);
+      for (const el of row.matches(FOCUSABLE_SELECTORS) ? [row, ...focusable] : focusable) {
         if (el.dataset.redditAccTabindex === undefined) {
           el.dataset.redditAccTabindex = el.getAttribute('tabindex') ?? '';
         }
@@ -631,12 +637,12 @@
       return;
     }
 
-    const body = findBodyBranch(comment);
+    const body = findBodyElement(comment);
     const rows = findMetaRows(comment);
     const report = [
       `url: ${location.pathname}`,
       `comment tag: ${comment.tagName.toLowerCase()}`,
-      `body branch: ${body ? body.tagName.toLowerCase() + ' ' + (body.getAttribute('slot') || body.className || '(no slot/class)') : 'NOT FOUND'}`,
+      `body element: ${body ? body.tagName.toLowerCase() + ' ' + (body.getAttribute('slot') || body.id || '(no slot/id)') : 'NOT FOUND'}`,
       `rows hidden: ${rows.length}`,
       '',
       ...describeElement(comment, 0, [])

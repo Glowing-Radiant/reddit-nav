@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Reddit Accessibility Enhancer",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Adds headings and collapse controls to Reddit comments so screen reader users can navigate threads quickly.",
   "icons": {
     "16": "icons/icon16.png",

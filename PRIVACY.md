@@ -8,6 +8,10 @@ Reddit Accessibility Enhancer does not collect, store, transmit, or sell any use
 
 The extension runs a single content script on Reddit comment pages. That script reads the comment markup already present in the page — author names and nesting depth — in order to insert headings and collapse controls beside each comment. All of this happens locally in the browser, in the page you are already viewing.
 
+## The diagnostic shortcut
+
+Pressing `Alt+Shift+D` on a comment page writes a description of the first comment's structure to your clipboard, so you can paste it into a bug report. It contains tag names, attribute values, and the number of characters each node holds — never the text of anyone's comment. It is written to your clipboard and nowhere else; the extension has no way to send it anywhere.
+
 ## What it does not do
 
 - It makes no network requests of any kind.

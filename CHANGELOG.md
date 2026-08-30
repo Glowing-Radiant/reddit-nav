@@ -4,68 +4,53 @@ All notable changes to this project are documented here. Versions match the
 `version` field in `extension/manifest.json`, and each release is built from the
 tag of the same name.
 
-## Unreleased
+## 1.3.0
+
+Navigating a thread by heading now costs one arrow press to reach each comment.
 
 ### Fixed
 
-- **A comment now costs one arrow press from its heading to its text.** Two
-  things were in the way. The toggle and the profile link each became their own
-  line in browse mode, because flex children are laid out as blocks; and
-  Reddit's byline was never actually hidden, because the `slot="commentMeta"`
-  names it was matched by are not what Reddit renders.
-- **The toggle and the profile link moved out of the heading**, into a controls
-  row placed immediately before it. Heading navigation skips that row entirely,
-  so `H` lands on the heading, one press of down-arrow reaches the comment, and
-  one press of up-arrow reaches the toggle. Collapsing a thread is a deliberate
-  act and no longer sits in the path between a heading and the text it labels.
-- **The heading now holds text and nothing else** - no focusable children, so
-  nothing can split it across lines again.
-- **Reddit's byline is found by position rather than by name.** Everything the
-  comment renders before its body is byline furniture, so that is what gets
-  hidden. This survives Reddit renaming its slots and classes, which is exactly
-  what broke the previous attempt. A second strategy grows outwards from the
-  timestamp for layouts that wrap byline and body together. Both stop before
-  anything that contains the comment text or its action buttons.
-
-- **The byline was only partly hidden.** Reported as audible but not
-  interactive: `tabindex="-1"` had applied while `aria-hidden` had not, which
-  meant a smaller element than the byline was being hidden. Three causes, all
-  addressed - the body was not being located, so detection fell back to a
-  narrow strategy that caught only the timestamp wrapper; `aria-hidden` was set
-  once and did not survive Reddit re-rendering; and the byline can be wrapped in
-  Reddit's own collapse button, which has to be hidden as a whole.
-- The comment body is now also matched by its `-comment-rtjson-content` id, and
-  failing every selector, by shape: of a comment's own branches, the body is the
-  one carrying the most text. Guessing wrong there hides less than intended,
-  never the comment.
-- `aria-hidden` is re-asserted on every scan and watched by its own observer, so
-  a re-render cannot leave the byline readable.
-
-- **The byline is a `<summary>` inside the same `<details>` as the body.** This
-  is why every earlier attempt missed it. New Reddit builds a comment as
-  `<details role="article"><summary>byline</summary><div>body…</div></details>`,
-  so walking up from the body to the comment's top-level branch lands on
-  `<details>` and finds no earlier siblings at all. The search now takes earlier
-  siblings at *every* level between the body and the comment, which reaches the
-  `<summary>` and the threadline decorations with it.
-- `<summary>` is focusable without carrying a `tabindex`, so the hidden row is
-  now taken out of the tab order itself, not only its descendants.
+- **One arrow press from a heading to the comment it labels.** Previously three,
+  because the toggle, the profile link, and Reddit's own byline each took a line
+  of their own in browse mode.
+- **The heading holds text and nothing else.** Focusable elements inside a
+  heading are laid out as blocks, so each became its own line. The toggle and
+  the profile link now sit in a controls row placed immediately *before* the
+  heading. Heading navigation skips that row entirely, so `H` reaches the
+  heading, down-arrow reaches the comment, and up-arrow reaches the toggle.
+  Collapsing a thread is a deliberate act and no longer sits in the path between
+  a heading and its text.
+- **Reddit's byline no longer sits between the heading and the comment.** New
+  Reddit builds a comment as `<details role="article"><summary>byline</summary>
+  <div>body…</div></details>`, so the byline is a `<summary>` sharing a parent
+  with the body. It is removed from the accessibility tree and from the tab
+  order, `<summary>` included, since it is focusable without carrying a
+  `tabindex`. It remains visible on screen.
+- The byline is located by position rather than by Reddit's class or slot names,
+  which change: it is what a comment renders before its body, taken at every
+  level between the two. The search stops before anything holding the comment
+  text or its action buttons, so `<details>` keeps its article role and label,
+  and Reply, Share, and the permalink stay reachable.
+- `aria-hidden` is re-asserted on every scan and watched by its own observer.
+  Reddit re-renders comments and manages `aria-hidden` on parts of them itself,
+  so setting it once left the byline audible while its links were already
+  unreachable.
 
 ### Added
 
+- The heading carries the comment's timestamp: `alice, 3 hr. ago`, or
+  `bob replying to alice, 30 min. ago`.
+- A profile link for the commenter, in the controls row, so hiding the byline
+  does not make anyone unreachable.
 - `Alt+Shift+D` on a comment page copies the structure of the first comment to
-  the clipboard: tag names, attributes, and text lengths, never comment text,
-  and nothing leaves the machine. Reddit's markup cannot be inspected without a
-  logged-in session, so this turns a mismatch into one paste rather than a
-  guess.
+  the clipboard, for reporting a problem. See "Reporting a problem" in the
+  README.
 
-### Changed
+### Notes
 
-- The toggle reads as `alice's thread` rather than repeating the heading text.
-- Byline suppression applies to new Reddit only. The detection is safe on old
-  Reddit - it isolates `p.tagline` rather than `div.entry` - but that tagline
-  also carries the comment score, which has nowhere else to go. Old Reddit keeps
-  its readable byline, and gains no duplicate timestamp or profile link.
+- Old Reddit is unchanged. Its byline is one line to begin with and also carries
+  the comment score, which has nowhere else to go, so it stays readable and no
+  timestamp or profile link is duplicated into the heading.
 
 ## 1.2.0
 

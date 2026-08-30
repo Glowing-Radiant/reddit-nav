@@ -36,6 +36,8 @@ Old Reddit is left alone here. Its byline is one line to begin with and also car
 - `scripts/package.js` — Builds the Web Store upload archive.
 - `scripts/release-notes.js` — Extracts a version's changelog section for the release body.
 
+New Reddit builds each comment as `<details role="article"><summary>byline</summary><div>body…</div></details>`. The extension finds the body, then hides what the comment renders before it — at every level between the two, which is what reaches the `<summary>`. Locating it by position rather than by class or slot name is deliberate: those names change.
+
 ## Install locally
 
 1. Open your Chromium-based browser's extensions page:
@@ -58,6 +60,16 @@ The extension runs on these hosts and activates on any page whose path contains 
 It supports old Reddit, the React-based redesign, and the current shreddit layout. It also follows Reddit's in-page navigation, so opening a thread by keyboard or click does not require a refresh, and leaving a thread removes everything it injected.
 
 Threads start expanded. From a heading, press up-arrow once to reach that thread's toggle, then `Enter` or `Space` to collapse the comment and its replies; activate it again to bring them back.
+
+## Reporting a problem
+
+Reddit changes its markup regularly, and the extension has to find the comment body and byline inside it. If comments stop being announced the way they should:
+
+1. Open the thread where it happens.
+2. Press `Alt+Shift+D`. You will hear "Comment structure copied to clipboard".
+3. Paste that into a bug report.
+
+It captures element shape only — tag names, attributes, and how much text each node holds — never the text of anyone's comment, and nothing is sent anywhere. It is the fastest way to see which element the extension picked and which one it should have picked.
 
 ## Releasing
 

@@ -53,6 +53,11 @@ jobs:
       - name: Build upload package
         run: npm run package
 
+      # Same archive under a fixed name, so the website can link to
+      # releases/latest/download/reddit-accessibility-enhancer.zip.
+      - name: Copy archive to a fixed name
+        run: cp "reddit-accessibility-enhancer-${{ steps.version.outputs.version }}.zip" reddit-accessibility-enhancer.zip
+
       - name: Generate release notes
         run: node scripts/release-notes.js "${{ steps.version.outputs.version }}" > RELEASE_NOTES.md
 
@@ -62,6 +67,7 @@ jobs:
         run: |
           gh release create "${{ steps.version.outputs.tag }}" \
             "reddit-accessibility-enhancer-${{ steps.version.outputs.version }}.zip" \
+            reddit-accessibility-enhancer.zip \
             --title "Reddit Accessibility Enhancer ${{ steps.version.outputs.version }}" \
             --notes-file RELEASE_NOTES.md \
             --prerelease=${{ steps.version.outputs.prerelease }} \

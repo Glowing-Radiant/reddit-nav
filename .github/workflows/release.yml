@@ -4,6 +4,10 @@ name: Release
 # example 1.2.0) and this builds the Web Store archive and publishes it as a
 # stable GitHub release. Tags ending in -beta/-rc are marked as prereleases.
 #
+# With the AMO_API_KEY and AMO_API_SECRET repository secrets set, a stable
+# release also carries an .xpi signed by Mozilla, which Firefox installs
+# directly. Without them the release still goes out, minus the Firefox files.
+#
 # The tag filter is a plain glob on purpose. Actions filter patterns are globs,
 # not regular expressions, and only simple forms are documented; a pattern like
 # '[0-9]+.[0-9]+.[0-9]+' matched nothing at all. Match any tag starting with a
@@ -22,11 +26,11 @@ jobs:
     name: Build and publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Resolve version
         id: version
@@ -50,6 +54,12 @@ jobs:
       - name: Verify extension
         run: npm run verify -- --tag="${{ steps.version.outputs.tag }}"
 
+      - name: Run behaviour tests
+        run: npm ci && npm test
+
+      - name: Lint for Firefox
+        run: npm run lint:firefox
+
       - name: Build upload package
         run: npm run package
 
@@ -58,8 +68,45 @@ jobs:
       - name: Copy archive to a fixed name
         run: cp "reddit-accessibility-enhancer-${{ steps.version.outputs.version }}.zip" reddit-accessibility-enhancer.zip
 
+      # Mozilla accepts each version number once. A prerelease carries the final
+      # version in its manifest, so signing it would use that number up.
+      - name: Sign for Firefox
+        id: firefox
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [[ "${PRERELEASE}" == "true" ]]; then
+            echo "::notice::Prerelease, so no Firefox package is signed."
+            exit 0
+          fi
+          if [[ -z "${WEB_EXT_API_KEY}" || -z "${WEB_EXT_API_SECRET}" ]]; then
+            echo "::warning::AMO_API_KEY or AMO_API_SECRET is not set, so this release has no Firefox package."
+            exit 0
+          fi
+          npm run sign:firefox
+          cp web-ext-artifacts/*.xpi reddit-accessibility-enhancer.xpi
+          node scripts/firefox-updates.js reddit-accessibility-enhancer.xpi \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/reddit-accessibility-enhancer.xpi" > updates.json
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # Kept in case publishing fails below: the version cannot be signed twice.
+      - name: Keep the signed Firefox package
+        if: steps.firefox.outputs.signed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: firefox-package
+          path: |
+            reddit-accessibility-enhancer.xpi
+            updates.json
+
       - name: Generate release notes
-        run: node scripts/release-notes.js "${{ steps.version.outputs.version }}" > RELEASE_NOTES.md
+        run: |
+          node scripts/release-notes.js "${{ steps.version.outputs.version }}" \
+            --tag="${{ steps.version.outputs.tag }}" \
+            ${{ steps.firefox.outputs.signed == 'true' && '--firefox' || '' }} > RELEASE_NOTES.md
 
       - name: Publish release
         env:
@@ -68,6 +115,7 @@ jobs:
           gh release create "${{ steps.version.outputs.tag }}" \
             "reddit-accessibility-enhancer-${{ steps.version.outputs.version }}.zip" \
             reddit-accessibility-enhancer.zip \
+            ${{ steps.firefox.outputs.signed == 'true' && 'reddit-accessibility-enhancer.xpi updates.json' || '' }} \
             --title "Reddit Accessibility Enhancer ${{ steps.version.outputs.version }}" \
             --notes-file RELEASE_NOTES.md \
             --prerelease=${{ steps.version.outputs.prerelease }} \

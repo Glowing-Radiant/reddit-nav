@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Reddit Accessibility Enhancer",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Adds headings and collapse controls to Reddit comments so screen reader users can navigate threads quickly.",
   "icons": {
     "16": "icons/icon16.png",
@@ -22,5 +22,15 @@
       "run_at": "document_idle",
       "all_frames": false
     }
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "@reddit-accessibility-enhancer.glowing-radiant",
+      "strict_min_version": "142.0",
+      "update_url": "https://github.com/Glowing-Radiant/reddit-nav/releases/latest/download/updates.json",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
 }

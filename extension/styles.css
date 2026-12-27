@@ -59,48 +59,44 @@
   color: #7cff7c;
 }
 
+/* Carries its own background: the row has none, and amber on a white page is
+   1.8:1. */
 .reddit-acc-profile {
   flex: none;
-  color: #ffb000; /* 6.9:1 on #1a1a1a */
+  padding: 1px 6px;
+  background-color: #1a1a1a;
+  color: #ffb000; /* 9.5:1 on #1a1a1a */
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: inherit;
   font-weight: inherit;
   text-decoration: underline;
+  border: 1px solid #333;
+  border-radius: 2px;
 }
 
 .reddit-acc-profile:hover {
   color: #ffffff;
 }
 
-.reddit-acc-profile:focus-visible,
-.reddit-acc-profile:focus {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-}
-
-.reddit-acc-profile:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.reddit-acc-toggle:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: 2px;
-}
-
-/* Fallback for browsers without :focus-visible support. */
+/* White ring inside a dark one, so focus shows on light and dark pages alike.
+   The :focus pair is a fallback for browsers without :focus-visible. */
+.reddit-acc-profile:focus,
 .reddit-acc-toggle:focus {
   outline: 3px solid #ffffff;
   outline-offset: 2px;
+  box-shadow: 0 0 0 7px #1a1a1a;
 }
 
+.reddit-acc-profile:focus:not(:focus-visible),
 .reddit-acc-toggle:focus:not(:focus-visible) {
   outline: none;
+  box-shadow: none;
 }
 
 /* Decorative [-] / [+] marker; hidden from assistive technology in content.js. */
 .reddit-acc-marker {
   flex: none;
-  color: #ffb000; /* 6.9:1 on #1a1a1a */
+  color: #ffb000; /* 9.5:1 on #1a1a1a */
 }
 
 .reddit-acc-name {
@@ -136,6 +132,8 @@ h6.reddit-acc-heading { border-left-color: #7193ff; }
   .reddit-acc-toggle,
   .reddit-acc-marker,
   .reddit-acc-profile {
+    background-color: #000000;
+    border-color: #ffffff;
     color: #ffffff;
   }
 }

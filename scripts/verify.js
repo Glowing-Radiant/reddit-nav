@@ -63,6 +63,23 @@ check('manifest is V3 and declares no permissions', () => {
   assert(!manifest.host_permissions, 'unexpected "host_permissions" key');
 });
 
+check('Firefox settings are complete', () => {
+  const gecko = manifest.browser_specific_settings?.gecko;
+  assert(gecko, 'browser_specific_settings.gecko missing');
+  // Firefox identifies the extension by this ID. Changing it would strand
+  // everyone who already installed it, with no update path.
+  assert(
+    gecko.id === '@reddit-accessibility-enhancer.glowing-radiant',
+    `add-on ID changed to ${gecko.id}`
+  );
+  assert(gecko.strict_min_version, 'strict_min_version missing');
+  assert(/^https:\/\/.+\/updates\.json$/.test(gecko.update_url || ''), 'update_url must be an https updates.json');
+  assert(
+    JSON.stringify(gecko.data_collection_permissions?.required) === '["none"]',
+    'data_collection_permissions must declare "none"'
+  );
+});
+
 check('store listing fields are present and within limits', () => {
   assert(manifest.name && manifest.name.length <= 75, 'name missing or over 75 characters');
   assert(manifest.description, 'description missing');

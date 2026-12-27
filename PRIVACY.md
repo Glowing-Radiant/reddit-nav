@@ -1,6 +1,6 @@
 # Privacy Policy — Reddit Accessibility Enhancer
 
-_Last updated: 30 August 2026_
+_Last updated: 28 December 2026_
 
 Reddit Accessibility Enhancer does not collect, store, transmit, or sell any user data.
 
@@ -14,7 +14,7 @@ Pressing `Alt+Shift+D` on a comment page writes a description of the first comme
 
 ## What it does not do
 
-- It makes no network requests of any kind.
+- It makes no network requests of any kind. In Firefox, the browser itself checks this project's GitHub releases for new versions of the extension.
 - It does not use cookies, `localStorage`, or any other form of persistent storage.
 - It has no background service worker, no analytics, and no remote code.
 - It declares no `permissions` in its manifest, and no host permissions beyond the Reddit hosts its content script matches.

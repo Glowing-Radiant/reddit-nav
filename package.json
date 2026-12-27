@@ -1,12 +1,18 @@
 {
   "name": "reddit-accessibility-enhancer",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "description": "Browser extension that adds headings and collapse controls to Reddit comments for screen reader users.",
   "scripts": {
     "verify": "node scripts/verify.js",
+    "test": "node --test",
+    "lint:firefox": "npx --yes web-ext@10.10.0 lint --source-dir=extension --self-hosted --warnings-as-errors",
+    "sign:firefox": "npx --yes web-ext@10.10.0 sign --source-dir=extension --artifacts-dir=web-ext-artifacts --channel=unlisted",
     "package": "node scripts/package.js",
     "release-notes": "node scripts/release-notes.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
 }

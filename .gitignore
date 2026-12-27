@@ -5,3 +5,9 @@
 *.crx
 *.pem
 *.zip
+*.xpi
+web-ext-artifacts/
+updates.json
+RELEASE_NOTES.md
+
+node_modules/

@@ -4,6 +4,33 @@ All notable changes to this project are documented here. Versions match the
 `version` field in `extension/manifest.json`, and each release is built from the
 tag of the same name.
 
+## 1.3.1
+
+Comments that Reddit has already collapsed can be opened again, and the
+extension is ready for Firefox.
+
+### Fixed
+
+- **Comments Reddit ships closed can be opened from the keyboard.** Hiding
+  Reddit's byline also hid the control that reopens such a comment, while the
+  extension's own toggle claimed it was expanded. The toggle now reports the
+  real state and opens the comment.
+- Headings no longer outlive their comment. When Reddit removes a comment, its
+  heading and controls go too, and when Reddit reuses an element for a different
+  comment, the heading is rebuilt.
+- The profile link is readable on light pages. It had no background of its own,
+  leaving amber text on white at 1.8:1; it is now 9.5:1, and no longer turns
+  white on white with increased contrast enabled.
+- The focus outline of the toggle and the profile link shows on light pages.
+
+### Added
+
+- A collapsed comment's heading ends in "collapsed", so a comment with no text
+  after its heading explains itself.
+- Firefox support, version 142 or later.
+- Release notes begin with install instructions.
+- An MIT license file, matching what `package.json` already declared.
+
 ## 1.3.0
 
 Navigating a thread by heading now costs one arrow press to reach each comment.

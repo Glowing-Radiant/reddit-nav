@@ -17,6 +17,9 @@
  *   are reproduced above, so nothing is lost.
  * - The button carries aria-expanded, so state is announced natively. The live
  *   region only adds information the screen reader does not already give.
+ * - That state is the comment's real state. A comment Reddit ships closed is
+ *   reported as collapsed, and the button opens it, since the byline hidden
+ *   above is also Reddit's own control for doing so.
  */
 
 (function () {
@@ -66,7 +69,10 @@
   let currentUrl = location.href;
   let scanTimer = null;
   let generatedId = 0;
-  let hasInjected = false;
+
+  // Comment element -> what was injected for it. The page is still checked on
+  // every scan, because Reddit moves, removes, and reuses comment elements.
+  const injected = new Map();
 
   function isCommentPage() {
     return /\/comments\/[a-z0-9]+/i.test(location.pathname);
@@ -359,6 +365,17 @@
     return best ? [best] : [];
   }
 
+  // New Reddit wraps a comment in <details>, and ships some comments already
+  // closed. Returns that wrapper, never one belonging to a parent comment.
+  function findDisclosure(commentEl) {
+    const body = findBodyElement(commentEl);
+    const around = body?.closest('details');
+    if (around && belongsToComment(commentEl, around)) return around;
+
+    // The body may not be rendered at all while the comment is closed.
+    return body ? null : queryOwn(commentEl, 'details');
+  }
+
   function findMetaRows(commentEl) {
     // New Reddit only. The detection below is safe on old Reddit - it correctly
     // isolates p.tagline rather than div.entry - but that tagline also carries
@@ -382,7 +399,8 @@
   });
 
   function suppressMetaRows(commentEl) {
-    for (const row of findMetaRows(commentEl)) {
+    const rows = findMetaRows(commentEl);
+    for (const row of rows) {
       if (row.dataset.redditAccSuppressed !== 'true') {
         row.dataset.redditAccSuppressed = 'true';
         metaGuard.observe(row, { attributes: true, attributeFilter: ['aria-hidden'] });
@@ -406,6 +424,7 @@
         if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1');
       }
     }
+    return rows;
   }
 
   function restoreMetaRows() {
@@ -432,24 +451,40 @@
     return commentEl.id;
   }
 
-  function isProcessed(commentEl) {
-    // The heading is always the comment's immediately preceding sibling, so its
-    // presence is the single source of truth. If Reddit re-renders and drops it,
-    // the comment is simply processed again.
-    return commentEl.previousElementSibling?.classList.contains(HEADING_CLASS) === true;
+  // Collapsed by our toggle, or closed by Reddit. The second case matters as
+  // much as the first: Reddit's own control for reopening the comment is the
+  // <summary> that suppressMetaRows takes away, so ours has to stand in for it.
+  function isCollapsed(commentEl) {
+    return commentEl.classList.contains('reddit-acc-collapsed') ||
+      findDisclosure(commentEl)?.open === false;
   }
 
-  function setCollapsed(commentEl, button, marker, isCollapsed) {
-    button.setAttribute('aria-expanded', String(!isCollapsed));
-    marker.textContent = isCollapsed ? '[+]' : '[-]';
-    commentEl.classList.toggle('reddit-acc-collapsed', isCollapsed);
-    commentEl.hidden = isCollapsed;
+  function setCollapsed(commentEl, collapse) {
+    commentEl.classList.toggle('reddit-acc-collapsed', collapse);
+    commentEl.hidden = collapse;
 
-    if (isCollapsed) {
+    if (collapse) {
       commentEl.style.setProperty('display', 'none', 'important');
-    } else {
-      commentEl.style.removeProperty('display');
+      return;
     }
+
+    commentEl.style.removeProperty('display');
+    const disclosure = findDisclosure(commentEl);
+    if (disclosure && !disclosure.open) disclosure.open = true;
+  }
+
+  // Makes the toggle and the heading say what state the comment is really in.
+  // Written only on change, so scans do not disturb what is being read.
+  function syncState(commentEl, record) {
+    const collapsed = isCollapsed(commentEl);
+    const expanded = String(!collapsed);
+    if (record.button.getAttribute('aria-expanded') !== expanded) {
+      record.button.setAttribute('aria-expanded', expanded);
+      record.marker.textContent = collapsed ? '[+]' : '[-]';
+    }
+
+    const text = collapsed ? `${record.label}, collapsed` : record.label;
+    if (record.heading.textContent !== text) record.heading.textContent = text;
   }
 
   function restoreComment(commentEl) {
@@ -462,30 +497,77 @@
     commentEl.removeAttribute('aria-expanded');
   }
 
+  // Everything the heading and controls are built from, except the timestamp,
+  // which Reddit keeps updating. When this changes, the element is showing a
+  // different comment and what was injected for it is out of date.
+  function identityOf(commentEl, author, bylineHidden) {
+    const parentComment = getParentComment(commentEl);
+    return JSON.stringify([
+      commentEl.getAttribute('thingid') || commentEl.getAttribute('data-fullname'),
+      author,
+      parentComment && getCommentAuthor(parentComment),
+      getCommentDepth(commentEl),
+      bylineHidden
+    ]);
+  }
+
   function processComment(commentEl) {
     if (!isActualComment(commentEl)) return;
     if (!commentEl.parentNode) return;
 
     // Runs on every scan, not just the first, so the byline is suppressed again
     // after Reddit re-renders a comment and drops our attributes.
-    suppressMetaRows(commentEl);
+    const bylineHidden = suppressMetaRows(commentEl).length > 0;
+    const author = getCommentAuthor(commentEl);
+    const identity = identityOf(commentEl, author, bylineHidden);
 
-    if (isProcessed(commentEl)) return;
+    let record = injected.get(commentEl);
+    if (record && record.identity !== identity) {
+      removeRecord(commentEl, record);
+      record = undefined;
+    }
 
-    restoreComment(commentEl);
+    if (!record) {
+      restoreComment(commentEl);
+      record = buildRecord(commentEl, author, bylineHidden, identity);
+      injected.set(commentEl, record);
+    }
 
+    // Put back in place if Reddit dropped them or moved the comment. Reusing
+    // the same nodes keeps the collapsed state.
+    const { controls, heading } = record;
+    if (heading.nextElementSibling !== commentEl || controls.nextElementSibling !== heading) {
+      commentEl.before(controls, heading);
+    }
+
+    syncState(commentEl, record);
+  }
+
+  function removeRecord(commentEl, record) {
+    record.controls.remove();
+    record.heading.remove();
+    injected.delete(commentEl);
+  }
+
+  // A comment Reddit took out of the page leaves its heading behind, since the
+  // heading is a sibling rather than a child.
+  function removeOrphans() {
+    for (const [commentEl, record] of injected) {
+      if (!commentEl.isConnected) removeRecord(commentEl, record);
+    }
+  }
+
+  function buildRecord(commentEl, author, bylineHidden, identity) {
     const depth = getCommentDepth(commentEl);
     const headingLevel = Math.min(depth + MIN_HEADING_LEVEL, MAX_HEADING_LEVEL);
     const heading = document.createElement('h' + headingLevel);
     heading.className = HEADING_CLASS;
 
-    const author = getCommentAuthor(commentEl);
-    const bylineHidden = findMetaRows(commentEl).length > 0;
-
     // The heading holds text and nothing else. Anything focusable inside it
     // became its own line in browse mode, which is what made a comment cost
     // three arrow presses instead of one.
-    heading.textContent = buildLabel(commentEl, author, bylineHidden);
+    const label = buildLabel(commentEl, author, bylineHidden);
+    heading.textContent = label;
 
     // Controls sit immediately before the heading, so jumping by heading skips
     // them entirely and one press of up-arrow from the heading reaches the
@@ -540,7 +622,8 @@
 
       const willCollapse = button.getAttribute('aria-expanded') === 'true';
       const replyCount = willCollapse ? countReplies(commentEl) : 0;
-      setCollapsed(commentEl, button, marker, willCollapse);
+      setCollapsed(commentEl, willCollapse);
+      syncState(commentEl, record);
 
       // The screen reader announces "collapsed"/"expanded" from aria-expanded,
       // so only the reply count is worth adding, and only when hiding replies.
@@ -549,9 +632,8 @@
       }
     });
 
-    commentEl.parentNode.insertBefore(controls, commentEl);
-    commentEl.parentNode.insertBefore(heading, commentEl);
-    hasInjected = true;
+    const record = { identity, label, controls, heading, button, marker };
+    return record;
   }
 
   function cleanupInjectedControls() {
@@ -559,13 +641,14 @@
     document.querySelectorAll('.' + CONTROLS_CLASS).forEach((controls) => controls.remove());
     document.querySelectorAll('.reddit-acc-collapsed').forEach(restoreComment);
     restoreMetaRows();
-    hasInjected = false;
+    injected.clear();
   }
 
   function scanForComments() {
     if (isCommentPage()) {
+      removeOrphans();
       document.querySelectorAll(COMMENT_SELECTORS).forEach(processComment);
-    } else if (hasInjected) {
+    } else if (injected.size > 0) {
       cleanupInjectedControls();
     }
   }
@@ -691,6 +774,19 @@
     event.preventDefault();
     copyDiagnostic();
   });
+
+  // Opening or closing a comment through Reddit's own controls changes no
+  // nodes, so the observer below never sees it. toggle does not bubble, hence
+  // the capture phase.
+  document.addEventListener('toggle', (event) => {
+    const commentEl = event.target instanceof Element && event.target.closest(COMMENT_SELECTORS);
+    const record = commentEl && injected.get(commentEl);
+    if (record) syncState(commentEl, record);
+  }, true);
+
+  // Firefox runs content scripts again in tabs that are already open when the
+  // extension updates. Clear whatever the previous copy left in the page.
+  cleanupInjectedControls();
 
   observer.observe(document.body, { childList: true, subtree: true });
   scanForComments();

@@ -6,8 +6,7 @@ tag of the same name.
 
 ## 1.3.1
 
-Comments that Reddit has already collapsed can be opened again, and the
-extension is ready for Firefox.
+Comments that Reddit has already collapsed can be opened again.
 
 ### Fixed
 
@@ -27,7 +26,8 @@ extension is ready for Firefox.
 
 - A collapsed comment's heading ends in "collapsed", so a comment with no text
   after its heading explains itself.
-- Firefox support, version 142 or later.
+- Groundwork for Firefox 142 or later. This release has no Firefox download yet,
+  because Firefox only installs packages signed by Mozilla.
 - Release notes begin with install instructions.
 - An MIT license file, matching what `package.json` already declared.
 
